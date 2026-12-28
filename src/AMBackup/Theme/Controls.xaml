@@ -160,19 +160,6 @@
         </Style.Triggers>
     </Style>
 
-    <Style x:Key="HeaderButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{StaticResource OnDarkMutedTextBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource OnDarkTextBrush}" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource OnDarkFocusOutline}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{StaticResource OnDarkHoverBrush}" />
-                <Setter Property="BorderBrush" Value="{StaticResource MintBrush}" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
-
     <!-- Looks like a web link. Used in the footer and the About window. -->
     <Style x:Key="LinkButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource LinkBrush}" />

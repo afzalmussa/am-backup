@@ -26,3 +26,7 @@ You need a USB drive with some free space. A small one is fine if you untick the
 16. **Log.** Click **View log**. Every step above is there.
 
 A FAT32 drive (many older or smaller USB sticks) can't hold files of 4 GB or more. If you have a big video, AM Backup says before starting that it'll be left out.
+
+## Version 0.2 (phase 2): Older versions
+
+Older versions are Pro, and Pro arrives in version 0.5, so there's nothing new to see by hand in this version. The automated tests cover it. The hand checks are in version 0.6.

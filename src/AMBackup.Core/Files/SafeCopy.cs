@@ -26,7 +26,11 @@ public static class SafeCopy
     /// </summary>
     /// <returns>The fingerprint of the file, as lowercase hex.</returns>
     /// <exception cref="CopyDidNotMatchException">The copy read back from the drive wasn't the same as the original.</exception>
-    public static string CopyAndCheck(string source, string target, DateTime lastWriteUtc, CancellationToken cancellationToken)
+    /// <param name="keepOld">
+    /// Called once the new copy has been checked, if there's an old copy at <paramref name="target"/>, to move
+    /// the old copy somewhere else first. If it throws, the old copy stays where it is and the new copy is dropped.
+    /// </param>
+    public static string CopyAndCheck(string source, string target, DateTime lastWriteUtc, CancellationToken cancellationToken, Action<string>? keepOld = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var partial = target + ".partial";
@@ -58,6 +62,11 @@ public static class SafeCopy
             if (Hash(partial, cancellationToken) != hash)
             {
                 throw new CopyDidNotMatchException(target);
+            }
+
+            if (keepOld is not null && File.Exists(target))
+            {
+                keepOld(target);
             }
 
             File.Move(partial, target, overwrite: true);

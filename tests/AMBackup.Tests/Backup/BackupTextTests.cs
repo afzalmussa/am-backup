@@ -71,7 +71,7 @@ public class BackupTextTests
         foreach (var outcome in Enum.GetValues<BackupOutcome>())
         {
             texts.Add(BackupText.ResultHeading(outcome));
-            texts.Add(BackupText.ResultBody(new BackupResult(outcome, "E:\\x", 3, 1, 5, 2, 300, [new FileProblem("Desktop", "a.jpg", BackupText.ProblemInUse)], false)));
+            texts.Add(BackupText.ResultBody(new BackupResult(outcome, "E:\\x", 3, 1, 5, 2, 300, [new FileProblem("Desktop", "a.jpg", BackupText.ProblemInUse)], false, 2)));
             texts.Add(BackupText.ResultBody(new BackupResult(outcome, "E:\\x", 0, 0, 5, 0, 0, [], false)));
         }
 

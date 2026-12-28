@@ -22,7 +22,7 @@ public sealed class RestoreTests : IDisposable
 
     private string Write(string name, string content)
     {
-        var path = Path.Combine(Desktop.Path, name);
+        var path = Path.Combine([Desktop.Path, .. name.Split('/')]);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
         return path;

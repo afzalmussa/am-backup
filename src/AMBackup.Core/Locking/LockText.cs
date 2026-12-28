@@ -15,6 +15,9 @@ public static class LockText
 
     public const string TooShort = "Choose a password of at least 8 letters, numbers or spaces. A few words together are easy to remember and hard to guess.";
 
+    public const string NotPlain =
+        "Leave out £ and letters with accents, such as é, so the files open with 7-Zip on any PC. Letters, numbers, spaces and the other keyboard symbols are all fine.";
+
     public const string DoNotMatch = "The two passwords aren't the same. Type the same password in both boxes.";
 
     public const string WrongPassword = "That isn't the password this backup was locked with. Check Caps Lock is off and try again.";

@@ -281,6 +281,11 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
             return (null, LockText.TooShort);
         }
 
+        if (!BackupLock.IsAllowed(Password))
+        {
+            return (null, LockText.NotPlain);
+        }
+
         return Password == PasswordAgain ? (Password, null) : (null, LockText.DoNotMatch);
     }
 

@@ -63,6 +63,14 @@ public sealed class LockingTests : IDisposable
         Assert.Throws<InvalidDataException>(() => Unlock(zip));
     }
 
+    [Theory]
+    [InlineData("blue kettle 42", true)]
+    [InlineData("Tr0ub4dor&3 ~!@#$%^*()_+{}|:<>?", true)]
+    [InlineData("blue kettle £42", false)]
+    [InlineData("café au lait", false)]
+    public void Passwords_keep_to_characters_7_Zip_reads_the_same_on_every_PC(string password, bool allowed) =>
+        Assert.Equal(allowed, BackupLock.IsAllowed(password));
+
     [Fact]
     public void A_backup_lock_checks_the_password_without_keeping_it()
     {
@@ -215,7 +223,7 @@ public sealed class LockingTests : IDisposable
     [Fact]
     public void Locking_wording_passes_the_rules()
     {
-        foreach (var text in new[] { LockText.Offer, LockText.OfferDetail, LockText.LockedNote, LockText.Remember, LockText.TooShort, LockText.DoNotMatch,
+        foreach (var text in new[] { LockText.Offer, LockText.OfferDetail, LockText.LockedNote, LockText.Remember, LockText.TooShort, LockText.NotPlain, LockText.DoNotMatch,
                      LockText.WrongPassword, LockText.ConfirmHeading, LockText.ConfirmBody, LockText.ConfirmYes, BackupText.LockedReadMe, BackupText.PasswordNeededBody, RestoreText.LockedNote, RestoreText.WrongPassword,
                      AutoText.PasswordNeeded(Drive), BackupText.ResultHeading(BackupOutcome.PasswordNeeded), RestoreText.ResultHeading(RestoreOutcome.PasswordNeeded) })
         {

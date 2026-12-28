@@ -14,6 +14,12 @@ public sealed record BackupLock(string Salt, int Iterations, string Check)
     /// <summary>The shortest password allowed. Longer is better.</summary>
     public const int MinimumLength = 8;
 
+    /// <summary>
+    /// Only the characters on an English keyboard without £, and no accents. 7-Zip on Windows turns other
+    /// characters into bytes according to the PC's language settings, so they wouldn't open the same everywhere.
+    /// </summary>
+    public static bool IsAllowed(string password) => password.All(c => c is >= ' ' and <= '~');
+
     public static BackupLock Make(string password, int iterations = DefaultIterations)
     {
         var salt = RandomNumberGenerator.GetBytes(16);

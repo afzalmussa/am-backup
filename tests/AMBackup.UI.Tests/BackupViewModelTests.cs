@@ -420,6 +420,10 @@ public class BackupViewModelTests
         Assert.Null(writer.Request);
         Assert.Equal(LockText.TooShort, model.PasswordMessage);
 
+        model.Password = model.PasswordAgain = "blue kettle £42";
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Equal(LockText.NotPlain, model.PasswordMessage);
+
         model.Password = "blue kettle 42";
         model.PasswordAgain = "blue kettle 24";
         await model.StartCommand.ExecuteAsync(null);

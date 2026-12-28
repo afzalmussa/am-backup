@@ -1,0 +1,213 @@
+using AMBackup.Core.Backup;
+using AMBackup.ViewModels;
+
+namespace AMBackup.UI.Tests;
+
+public class BackupViewModelTests
+{
+    [Fact]
+    public async Task Lists_the_folders_all_ticked_with_a_note_on_OneDrive_folders()
+    {
+        var (model, drives, _, _, _) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb());
+
+        await model.LoadAsync();
+
+        Assert.Equal(["Desktop", "Documents", "Pictures"], model.Folders.Select(f => f.Name));
+        Assert.All(model.Folders, f => Assert.True(f.IsChecked));
+        Assert.Contains("OneDrive", model.Folders[1].Note);
+        Assert.Contains("shortcut", model.Folders[0].Note);
+        Assert.Equal("2 files, 2.93 KB", model.Folders[0].Summary);
+        Assert.False(model.IsLooking);
+    }
+
+    [Fact]
+    public async Task Chooses_the_drive_when_there_is_only_one_and_says_it_has_no_backup_yet()
+    {
+        var (model, drives, _, _, _) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb());
+
+        await model.LoadAsync();
+
+        Assert.Equal(@"E:\", model.SelectedDrive?.Drive.Root);
+        Assert.True(model.StartCommand.CanExecute(null));
+        Assert.Contains("will be copied to SANDISK", model.PlanText);
+        Assert.Equal("This PC hasn't been backed up to this drive yet.", model.LastBackupText);
+    }
+
+    [Fact]
+    public async Task Waits_for_the_person_to_choose_when_there_are_several_drives()
+    {
+        var (model, drives, _, _, _) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb(root: @"Y:\"));
+        drives.Drives.Add(Samples.Usb(root: @"Z:\"));
+
+        await model.LoadAsync();
+
+        Assert.Null(model.SelectedDrive);
+        Assert.False(model.StartCommand.CanExecute(null));
+
+        model.Drives[1].IsSelected = true;
+
+        Assert.Equal(@"Z:\", model.SelectedDrive?.Drive.Root);
+        Assert.False(model.Drives[0].IsSelected);
+        Assert.True(model.StartCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Picks_the_drive_that_already_holds_this_PCs_backup()
+    {
+        using var temp = new TempFolder();
+        var withBackup = Samples.Usb(root: temp.Combine("F") + Path.DirectorySeparatorChar);
+        var pcFolder = BackupStore.PcFolder(withBackup.Root, "KITCHEN-PC", "jo");
+        Directory.CreateDirectory(pcFolder);
+        var now = DateTimeOffset.Now;
+        BackupStore.SaveDetails(pcFolder, new BackupDetails
+        {
+            AppVersion = "0.1.0", PcName = "KITCHEN-PC", UserName = "jo", FirstBackup = now, LastBackup = now,
+            LastBackupComplete = true, LastCompleteBackup = now, Folders = [], Files = [],
+        });
+        var (model, drives, _, _, _) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb(root: temp.Combine("E") + Path.DirectorySeparatorChar));
+        drives.Drives.Add(withBackup);
+
+        await model.LoadAsync();
+
+        Assert.Equal(withBackup.Root, model.SelectedDrive?.Drive.Root);
+        Assert.StartsWith("Last backed up to this drive today", model.LastBackupText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Says_so_when_no_drive_is_plugged_in_and_finds_one_after_Look_again()
+    {
+        var (model, drives, _, _, _) = Samples.Backup();
+        await model.LoadAsync();
+
+        Assert.True(model.HasNoDrives);
+        Assert.False(model.StartCommand.CanExecute(null));
+
+        drives.Drives.Add(Samples.Usb());
+        model.RefreshDrivesCommand.Execute(null);
+
+        Assert.False(model.HasNoDrives);
+        Assert.True(model.StartCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Will_not_start_when_the_drive_is_too_small()
+    {
+        var (model, drives, _, _, _) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb(free: 1 * Samples.GB));
+
+        await model.LoadAsync();
+
+        Assert.True(model.SpaceIsAProblem);
+        Assert.Contains("hasn't got enough room", model.SpaceText);
+        Assert.False(model.StartCommand.CanExecute(null));
+
+        model.Folders[2].IsChecked = false;
+
+        Assert.True(model.StartCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Nothing_starts_unless_the_person_says_yes()
+    {
+        var (model, drives, writer, dialogs, _) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+        dialogs.Answer = false;
+
+        await model.StartCommand.ExecuteAsync(null);
+
+        Assert.Null(writer.Request);
+        Assert.True(model.IsChoosing);
+        Assert.Contains("Nothing on this PC is changed or deleted", Assert.Single(dialogs.Asked));
+    }
+
+    [Fact]
+    public async Task Backs_up_only_the_ticked_folders()
+    {
+        var (model, drives, writer, _, shell) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+        model.Folders[1].IsChecked = false;
+
+        await model.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Desktop", "Pictures"], writer.Request!.Folders.Select(f => f.Folder.Name));
+        Assert.Equal("KITCHEN-PC", writer.Request.PcName);
+        Assert.Equal("jo", writer.Request.UserName);
+        Assert.True(model.IsFinished);
+        Assert.True(model.ResultIsGood);
+        Assert.Equal("Your backup is up to date", model.ResultHeading);
+        Assert.Equal(0, shell.Awake);
+    }
+
+    [Fact]
+    public async Task Lists_the_files_that_are_not_in_the_backup()
+    {
+        var (model, drives, writer, _, _) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb());
+        writer.Outcome = BackupOutcome.DoneWithProblems;
+        await model.LoadAsync();
+
+        await model.StartCommand.ExecuteAsync(null);
+
+        Assert.False(model.ResultIsGood);
+        Assert.True(model.HasProblems);
+        Assert.Equal("accounts.pst", Assert.Single(model.Problems).Path);
+    }
+
+    [Fact]
+    public async Task Keeps_the_PC_awake_and_can_be_stopped_while_it_runs()
+    {
+        var (model, drives, writer, _, shell) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb());
+        writer.Gate = new TaskCompletionSource();
+        await model.LoadAsync();
+
+        var running = model.StartCommand.ExecuteAsync(null);
+        Assert.True(model.IsRunning);
+        Assert.Equal(1, shell.Awake);
+        Assert.True(model.StopCommand.CanExecute(null));
+
+        model.StopCommand.Execute(null);
+        writer.Gate.SetResult();
+        await running;
+
+        Assert.Equal("The backup was stopped", model.ResultHeading);
+        Assert.False(model.StopCommand.CanExecute(null));
+        Assert.Equal(0, shell.Awake);
+    }
+
+    [Fact]
+    public async Task Opens_the_Latest_folder_when_finished()
+    {
+        using var temp = new TempFolder();
+        Directory.CreateDirectory(BackupStore.LatestFolder(temp.Path));
+        var (model, drives, writer, _, shell) = Samples.Backup();
+        writer.Folder = temp.Path;
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+        await model.StartCommand.ExecuteAsync(null);
+
+        model.OpenBackupCommand.Execute(null);
+
+        Assert.Equal(BackupStore.LatestFolder(temp.Path), Assert.Single(shell.Opened));
+    }
+
+    [Fact]
+    public async Task Back_up_again_returns_to_the_choices()
+    {
+        var (model, drives, _, _, _) = Samples.Backup();
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+        await model.StartCommand.ExecuteAsync(null);
+
+        await model.BackUpAgainCommand.ExecuteAsync(null);
+
+        Assert.True(model.IsChoosing);
+        Assert.True(model.StartCommand.CanExecute(null));
+    }
+}

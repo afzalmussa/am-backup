@@ -72,6 +72,11 @@ public static class RestoreText
             RestoreOutcome.Stopped => $"{BackupText.Count(result.Restored.Count, "file")} were put back before it stopped. Nothing else was changed.",
             _ => $"{BackupText.Count(result.Restored.Count, "file")} were put back, and every one matches the backup.",
         };
+        if (result.ExtrasInNewFolder)
+        {
+            text += " Outlook email, game saves and bookmarks go in a new folder on the Desktop, because they have no single folder to go back to.";
+        }
+
         if (renamed > 0)
         {
             text += $" {BackupText.Count(renamed, "file")} already had a file with the same name, so the copy from the backup has \"(restored)\" in its name.";

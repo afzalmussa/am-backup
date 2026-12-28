@@ -13,4 +13,7 @@ public static class AppPaths
 
     /// <summary>The Pro licence for this PC, protected so it only works for this Windows account.</summary>
     public static string Licence => Path.Combine(DataRoot, "licence.dat");
+
+    /// <summary>Bookmarks saved as files, ready to back up. AM Backup's own folder.</summary>
+    public static string Bookmarks => Path.Combine(DataRoot, "Bookmarks to back up");
 }

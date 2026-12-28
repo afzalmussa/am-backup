@@ -1,4 +1,5 @@
 using AMBackup.Core.Backup;
+using AMBackup.Core.Extras;
 using AMBackup.Core.Logging;
 using AMBackup.Core.Platform;
 using AMBackup.Core.Restore;
@@ -109,6 +110,11 @@ internal sealed class FakeWriter : IBackupWriter
     }
 }
 
+internal sealed class FakeExtras(params FolderScan[] scans) : IExtrasFinder
+{
+    public IReadOnlyList<FolderScan> Find(IReadOnlyList<SourceFolder> personal, CancellationToken cancellationToken = default) => scans;
+}
+
 internal static class Samples
 {
     public const long GB = 1024L * 1024 * 1024;
@@ -119,7 +125,7 @@ internal static class Samples
 
     public static BackupDrive Usb(long free = 32 * GB, string format = "exFAT", string root = @"E:\") => new(root, "SANDISK", free, 64 * GB, format, true);
 
-    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false)
+    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false, FakeExtras? extras = null, string? dataFolder = null)
     {
         var drives = new FakeDrives();
         var writer = new FakeWriter();
@@ -130,8 +136,9 @@ internal static class Samples
                 new FakeFolders(Desktop, Documents, Pictures),
                 new FakeScanner(new() { ["Desktop"] = [1000, 2000], ["Documents"] = [5000], ["Pictures"] = [3 * GB] }),
                 drives,
-                writer),
-            new BackupEnvironment("KITCHEN-PC", "jo", null, TimeProvider.System),
+                writer,
+                extras),
+            new BackupEnvironment("KITCHEN-PC", "jo", null, TimeProvider.System, dataFolder),
             dialogs,
             shell,
             new MemoryLog(),

@@ -2,10 +2,11 @@ using System.Runtime.InteropServices;
 
 namespace AMBackup.Windows.Platform;
 
-/// <summary>Asks Windows where it keeps folders that .NET has no name for, such as Downloads.</summary>
+/// <summary>Asks Windows where it keeps folders that .NET has no name for, such as Downloads and Saved Games.</summary>
 public static class KnownFolders
 {
     public static readonly Guid Downloads = new("374DE290-123F-4565-9164-39C4925E467B");
+    public static readonly Guid SavedGames = new("4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4");
 
     /// <summary>The folder's path, or null if Windows can't say.</summary>
     public static string? Path(Guid id)

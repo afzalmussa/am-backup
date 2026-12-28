@@ -1,7 +1,9 @@
 using System.IO;
 using System.Collections.ObjectModel;
 using AMBackup.Core.Backup;
+using AMBackup.Core.Extras;
 using AMBackup.Core.Logging;
+using AMBackup.Core.Status;
 using AMBackup.Core.Platform;
 using AMBackup.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -11,14 +13,16 @@ namespace AMBackup.ViewModels;
 
 /// <summary>Details of this PC that go into the backup.</summary>
 /// <param name="AppPath">This app's .exe, copied to the drive so files can be got back on another PC.</param>
-public sealed record BackupEnvironment(string PcName, string UserName, string? AppPath, TimeProvider Clock);
+/// <param name="DataFolder">The app's own folder on this PC, where the note of the last backup is kept. Null in tests that don't need it.</param>
+public sealed record BackupEnvironment(string PcName, string UserName, string? AppPath, TimeProvider Clock, string? DataFolder = null);
 
 /// <summary>The services the Back up screen uses. Real ones in the app, fakes in the tests.</summary>
 public sealed record BackupServices(
     IFolderSource Folders,
     IFolderScanner Scanner,
     IDriveList Drives,
-    IBackupWriter Writer);
+    IBackupWriter Writer,
+    IExtrasFinder? Extras = null);
 
 public enum BackupScreen
 {
@@ -109,17 +113,49 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
 
     public bool HasProblems => Problems.Count > 0;
 
+    [ObservableProperty]
+    private StatusLevel _statusLevel = StatusLevel.Overdue;
+
+    [ObservableProperty]
+    private string _statusHeading = "";
+
+    [ObservableProperty]
+    private string _statusDetail = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanOfferClear))]
+    private ClearingPlan? _clearingPlan;
+
+    [ObservableProperty]
+    private string _clearOfferText = "";
+
+    /// <summary>The drive is too full, and clearing the oldest older copies would make enough room.</summary>
+    public bool CanOfferClear => ClearingPlan is { Versions.Count: > 0 } plan && _space is { } space && plan.IsEnough(space.ShortBy);
+
+    /// <summary>Shows how up to date the backup is, from the note on this PC, so it works with the drive unplugged.</summary>
+    public void UpdateStatus()
+    {
+        var note = environment.DataFolder is null ? null : LastBackupNote.Load(environment.DataFolder, log);
+        var status = StatusText.For(note, environment.Clock.GetLocalNow());
+        StatusLevel = status.Level;
+        StatusHeading = status.Heading;
+        StatusDetail = status.Detail;
+    }
+
     /// <summary>Lists the folders and drives, then looks through each folder in the background.</summary>
     public async Task LoadAsync()
     {
+        UpdateStatus();
         Folders.Clear();
-        foreach (var folder in services.Folders.GetFolders())
+        var personal = services.Folders.GetFolders();
+        foreach (var folder in personal)
         {
             Folders.Add(new FolderChoiceViewModel(folder, UpdatePlan));
         }
 
         RefreshDrives();
-        FoldersStillLooking = Folders.Count;
+        // One more for the extras, which are looked for once the folders are done.
+        FoldersStillLooking = Folders.Count + (services.Extras is null ? 0 : 1);
 
         foreach (var folder in Folders)
         {
@@ -131,6 +167,24 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
             {
                 log.Error($"Couldn't look through {folder.Folder.Path}.", ex);
                 folder.Scan = new FolderScan(folder.Folder, [], [new SkippedItem(folder.Folder.Path, SkipReason.CantRead)]);
+            }
+
+            FoldersStillLooking--;
+            UpdatePlan();
+        }
+
+        if (services.Extras is { } extras)
+        {
+            try
+            {
+                foreach (var extra in await Task.Run(() => extras.Find(personal)))
+                {
+                    Folders.Add(new FolderChoiceViewModel(extra.Folder, UpdatePlan) { Scan = extra });
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Error("Couldn't look for Outlook email, game saves and bookmarks.", ex);
             }
 
             FoldersStillLooking--;
@@ -193,8 +247,19 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
         LastBackupText = BackupText.LastBackup(_details, environment.Clock.GetLocalNow());
     }
 
-    private IReadOnlyList<FolderScan> ChosenScans() =>
-        Folders.Where(f => f.IsChecked && f.Scan is not null).Select(f => f.Scan!).Where(s => s.FileCount > 0).ToList();
+    /// <summary>
+    /// The ticked folders. Files in an extra that sit inside a ticked folder, such as Documents\My Games
+    /// when Documents is ticked, are left out of the extra so they're only copied once.
+    /// </summary>
+    private IReadOnlyList<FolderScan> ChosenScans()
+    {
+        var chosen = Folders.Where(f => f.IsChecked && f.Scan is not null).Select(f => f.Scan!).ToList();
+        var personalPaths = chosen.Where(s => !ExtrasFinder.Kinds.Contains(s.Folder.Kind)).Select(s => s.Folder.Path).ToList();
+        return chosen
+            .Select(s => ExtrasFinder.Kinds.Contains(s.Folder.Kind) && s.Folder.Kind != FolderKind.Bookmarks ? ScanOverlap.Without(s, personalPaths) : s)
+            .Where(s => s.FileCount > 0)
+            .ToList();
+    }
 
     private void UpdatePlan()
     {
@@ -217,7 +282,48 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
             SpaceIsAProblem = _space.Verdict != SpaceVerdict.Fits;
         }
 
+        ClearingPlan = _space is { Verdict: SpaceVerdict.NotEnoughSpace } full && _details is { OlderVersions.Count: > 0 }
+            ? OlderVersionsCleaner.Plan(_details, full.ShortBy)
+            : null;
+        ClearOfferText = ClearingPlan is { Versions.Count: > 0 } offer && _space is not null ? BackupText.ClearOfferText(offer, _space.ShortBy) : "";
+        OnPropertyChanged(nameof(CanOfferClear));
         StartCommand.NotifyCanExecuteChanged();
+        ClearOlderVersionsCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Only after the person says yes: deletes the oldest older copies on the drive to make room.</summary>
+    [RelayCommand(CanExecute = nameof(CanOfferClear))]
+    private void ClearOlderVersions()
+    {
+        if (ClearingPlan is not { } plan || _details is null || SelectedDrive is null)
+        {
+            return;
+        }
+
+        if (!dialogs.Confirm(BackupText.ClearHeading, BackupText.ClearBody(plan), BackupText.ClearYes, BackupText.ConfirmNo))
+        {
+            log.Info("The person chose not to clear older copies.");
+            return;
+        }
+
+        if (IsDryRun)
+        {
+            log.Info($"Test mode: would clear {plan.Versions.Count} older copies ({plan.Bytes} bytes). Nothing was deleted.");
+            return;
+        }
+
+        try
+        {
+            OlderVersionsCleaner.Clear(PcFolder(SelectedDrive.Drive), _details, plan, log);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Error("Couldn't clear older copies.", ex);
+            dialogs.ShowMessage("Older copies weren't all cleared", "Some older copies couldn't be cleared from the drive. The details are in the log.");
+        }
+
+        // Reads the drive's free space and the details file again.
+        RefreshDrives();
     }
 
     private bool CanStart() =>
@@ -275,6 +381,14 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
             _stop.Dispose();
             _stop = null;
             StopCommand.NotifyCanExecuteChanged();
+        }
+
+        if (!result.DryRun && environment.DataFolder is { } data && result.BackupFolder.Length > 0)
+        {
+            var fresh = services.Drives.GetDrives().FirstOrDefault(d => string.Equals(d.Root, drive.Root, StringComparison.OrdinalIgnoreCase)) ?? drive;
+            var complete = result.Outcome is BackupOutcome.Done or BackupOutcome.DoneWithProblems;
+            new LastBackupNote(request.When, complete, fresh.Label, fresh.Root, fresh.FreeBytes, fresh.TotalBytes).Save(data, log);
+            UpdateStatus();
         }
 
         ShowResult(result);

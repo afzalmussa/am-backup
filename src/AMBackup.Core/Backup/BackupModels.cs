@@ -1,7 +1,8 @@
 namespace AMBackup.Core.Backup;
 
 /// <summary>
-/// The personal folders AM Backup knows about. Desktop is first because it's where most people keep things.
+/// The personal folders AM Backup knows about, then the extras it gathers from around the PC.
+/// Desktop is first because it's where most people keep things.
 /// </summary>
 public enum FolderKind
 {
@@ -11,6 +12,15 @@ public enum FolderKind
     Music,
     Videos,
     Downloads,
+
+    /// <summary>Outlook data files (.pst), which hold email kept on the PC rather than online.</summary>
+    Email,
+
+    /// <summary>The Saved Games folder and Documents\My Games, where most PC games keep their saves.</summary>
+    GameSaves,
+
+    /// <summary>Web browser bookmarks, saved as files any browser can bring in.</summary>
+    Bookmarks,
 }
 
 /// <summary>A folder on this PC that can be backed up.</summary>

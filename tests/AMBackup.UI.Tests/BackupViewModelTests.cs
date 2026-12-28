@@ -1,4 +1,5 @@
 using AMBackup.Core.Backup;
+using AMBackup.Core.Status;
 using AMBackup.ViewModels;
 
 namespace AMBackup.UI.Tests;
@@ -209,5 +210,78 @@ public class BackupViewModelTests
 
         Assert.True(model.IsChoosing);
         Assert.True(model.StartCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Shows_red_before_the_first_backup_and_green_after_it()
+    {
+        using var temp = new TempFolder();
+        var (model, drives, _, _, _) = Samples.Backup(dataFolder: temp.Path);
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+
+        Assert.Equal(StatusLevel.Overdue, model.StatusLevel);
+        Assert.Equal("Not backed up yet", model.StatusHeading);
+
+        await model.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(StatusLevel.Good, model.StatusLevel);
+        Assert.StartsWith("Last backed up today", model.StatusHeading, StringComparison.Ordinal);
+        Assert.Contains("SANDISK", model.StatusDetail);
+    }
+
+    [Fact]
+    public async Task Lists_the_extras_after_the_folders_and_copies_game_saves_in_Documents_once()
+    {
+        var folder = new SourceFolder(FolderKind.GameSaves, "Game saves", @"C:\Users\Jo\Saved Games", false);
+        var games = new FolderScan(folder,
+        [
+            new ScannedFile(@"C:\Users\Jo\Saved Games\Quest\slot1.sav", @"Saved Games\Quest\slot1.sav", 100, DateTime.UtcNow),
+            new ScannedFile(@"C:\Users\Jo\OneDrive\Documents\My Games\Racer\save.dat", @"My Games\Racer\save.dat", 200, DateTime.UtcNow),
+        ], []);
+        var (model, drives, writer, _, _) = Samples.Backup(extras: new FakeExtras(games));
+        drives.Drives.Add(Samples.Usb());
+
+        await model.LoadAsync();
+
+        Assert.Equal("Game saves", model.Folders[^1].Name);
+        Assert.Contains("Saved Games", model.Folders[^1].Note);
+        await model.StartCommand.ExecuteAsync(null);
+        var copied = writer.Request!.Folders.Single(f => f.Folder.Kind == FolderKind.GameSaves);
+        Assert.Equal(@"Saved Games\Quest\slot1.sav", Assert.Single(copied.Files).RelativePath);
+    }
+
+    [Fact]
+    public async Task Offers_to_clear_the_oldest_older_copies_when_the_drive_is_full_and_only_after_a_yes()
+    {
+        using var temp = new TempFolder();
+        var drive = Samples.Usb(free: 2 * Samples.GB, root: temp.Combine("USB") + Path.DirectorySeparatorChar);
+        var pc = BackupStore.PcFolder(drive.Root, "KITCHEN-PC", "jo");
+        var versionFile = Path.Combine(pc, "Older versions", "2026-12-01 1000", "Pictures", "film.mp4");
+        Directory.CreateDirectory(Path.GetDirectoryName(versionFile)!);
+        File.WriteAllText(versionFile, "old film");
+        var when = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        BackupStore.SaveDetails(pc, new BackupDetails
+        {
+            AppVersion = "0.4.0", PcName = "KITCHEN-PC", UserName = "jo", FirstBackup = when, LastBackup = when, LastBackupComplete = true,
+            LastCompleteBackup = when, Folders = [], Files = [],
+            OlderVersions = [new OlderVersion("Pictures", "film.mp4", 5 * Samples.GB, "aa", when.UtcDateTime, when, when.AddDays(1), Path.GetRelativePath(pc, versionFile))],
+        });
+        var (model, drives, _, dialogs, _) = Samples.Backup();
+        drives.Drives.Add(drive);
+        await model.LoadAsync();
+
+        Assert.True(model.SpaceIsAProblem);
+        Assert.True(model.CanOfferClear);
+        Assert.Contains("which is enough", model.ClearOfferText);
+
+        dialogs.Answer = false;
+        model.ClearOlderVersionsCommand.Execute(null);
+        Assert.True(File.Exists(versionFile));
+
+        dialogs.Answer = true;
+        model.ClearOlderVersionsCommand.Execute(null);
+        Assert.False(File.Exists(versionFile));
+        Assert.Empty(BackupStore.LoadDetails(pc, new MemoryLog())!.OlderVersions!);
     }
 }

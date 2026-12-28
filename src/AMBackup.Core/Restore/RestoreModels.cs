@@ -51,6 +51,8 @@ public enum RestoreOutcome
 public sealed record RestoredFile(RestorableFile File, string Target);
 
 /// <param name="Folder">The new folder on the Desktop, or null when files went back where they were.</param>
-public sealed record RestoreResult(RestoreOutcome Outcome, IReadOnlyList<RestoredFile> Restored, IReadOnlyList<FileProblem> Problems, string? Folder, bool DryRun);
+/// <param name="ExtrasInNewFolder">Email files, game saves or bookmarks went to a new folder although the rest went back where they were.</param>
+public sealed record RestoreResult(RestoreOutcome Outcome, IReadOnlyList<RestoredFile> Restored, IReadOnlyList<FileProblem> Problems, string? Folder, bool DryRun,
+    bool ExtrasInNewFolder = false);
 
 public sealed record RestoreProgress(int FilesDone, int FilesTotal, string CurrentFile);

@@ -73,7 +73,7 @@ public class WindowSmokeTests
 
             await backup.StartCommand.ExecuteAsync(null);
             Layout();
-            Assert.Contains(FindAll<TextBlock>(view), t => t.Text.Contains("accounts.pst", StringComparison.Ordinal));
+            Assert.Contains(FindAll<TextBlock>(view), t => t.Text == "Your backup is finished, but some files aren't in it");
         });
     }
 

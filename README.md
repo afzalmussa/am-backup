@@ -1,5 +1,66 @@
+<p align="center">
+  <img src="assets/am-logo-wide.png" alt="AM Software: fixed, set up and kept safe" width="480">
+</p>
+
 # AM Backup
 
-AM Backup keeps a copy of your files on a USB drive or external hard drive, and helps you get them back when you need them.
+AM Backup keeps a copy of your files on a USB drive or external hard drive. The first backup copies everything. After that, only new and changed files are copied, and every copy is checked against the original. Files you delete from the PC stay in the backup, so a mistake on the PC never empties it. Nothing on your PC is ever changed or deleted.
 
-It's made by [AM Software](https://www.amsoftware.uk), a small computer repair business. It's being built, and there's no release to download yet.
+It's made by [AM Software](https://www.amsoftware.uk), a small computer repair business.
+
+AM Backup is being built. There's no release to download yet.
+
+## What it does
+
+- **Backs up your folders.** Desktop, Documents, Pictures, Music, Videos and Downloads.
+- **Only copies what changed.** After the first backup, files that haven't changed are left as they are, so later backups are quick.
+- **Checks every copy.** Each copy is read back from the drive and compared with the original before it counts. Anything that couldn't be copied is listed with the reason.
+- **Keeps deleted files.** A file deleted from the PC stays in the backup.
+- **Says when you last backed up.** Choose your drive and it tells you when this PC was last backed up to it.
+- **Stays a normal folder.** Your files are in `AM Backup\<your PC>\Latest` on the drive, in the same folders as on the PC. You can open them on any PC, with or without the app.
+
+## Is it safe to use?
+
+- It only reads from your PC. Nothing on it is changed, moved or deleted.
+- A good copy in the backup is only replaced once the new copy has been checked.
+- It checks the drive has room before it starts, and tells you if a file is too big for how the drive is set up.
+- It never asks for administrator permission, so it always backs up the files of the person using the PC.
+- It never reads, copies or asks for passwords.
+- Everything it does goes in a log you can open with **View log**. The logs are kept in `%LocalAppData%\AMSoftware\Backup\logs`.
+
+## Using it
+
+1. Plug in a USB drive or external hard drive.
+2. Open `AMBackup.exe`. There's nothing to install.
+3. Untick any folders you don't want, choose the drive, and click **Start backup**.
+4. When it says your backup is up to date, you can unplug the drive.
+
+Next time, plug in the same drive and click **Start backup** again. Only the changes are copied.
+
+### The warning you'll see when you open it
+
+**"Windows protected your PC".** Windows SmartScreen shows this for programs it hasn't seen many people use yet, especially ones without a code-signing certificate, which AM Backup doesn't have yet. Click **More info**, check the file is called `AMBackup.exe`, then click **Run anyway**.
+
+## System requirements
+
+Windows 10 or Windows 11, 64-bit.
+
+## For developers
+
+- `src/AMBackup.Core`: backing up, checking, the details file, wording rules and logging. Targets plain `net10.0`, so it builds and tests on Linux.
+- `src/AMBackup.Windows`: the Windows versions of the Core interfaces (folders, drives, opening files).
+- `src/AMBackup`: the WPF app.
+- `tests/AMBackup.Tests`: Core and repository tests, any OS. `tests/AMBackup.UI.Tests`: view models and window smoke tests, Windows only.
+
+```
+dotnet test AMBackup.sln
+dotnet publish src/AMBackup -c Release -o publish
+```
+
+Start with `--dry-run` to see what a backup would do without writing anything to the drive.
+
+Design decisions are in [docs/design.md](docs/design.md). How to try each version by hand is in [TESTING.md](TESTING.md).
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE), plus permission for anyone, businesses included, to run unmodified official releases. Third-party parts are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

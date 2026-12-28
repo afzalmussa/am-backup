@@ -1,0 +1,54 @@
+# AM Backup: design decisions
+
+The agreed plan is kept outside the repository. This file records the decisions made while building it, so they're not lost in chat history. Update it whenever a decision changes.
+
+## Agreed before phase 1 (28 December 2026)
+
+**Name and repository.** AM Backup, in `afzalmussa/am-backup`.
+
+**What it is.** A file backup that keeps a copy of the person's files up to date on a USB drive or external hard drive. Not a whole-PC image: an image needs administrator rights and is far harder to get right.
+
+**Free and Pro.** Free: backing up when you click, only copying what changed, checking every copy, keeping files deleted from the PC, getting files back, and the "last backed up" reminder. Pro (£29.99 one-off, 3 PCs): backing up by itself, every older version of changed files, a second drive or a network drive, and a password on the backup. Older versions are Pro only. Getting files back is always free.
+
+**Phases.** 1 First backup. 2 Older versions. 3 Get files back. 4 Home screen and extras (Outlook email, bookmarks, game saves, full drive warning). 5 Licensing. 6 Pro features. 7 Release.
+
+**Shape of the solution.** Follows AM New PC: a Core project with no Windows APIs, tested on Linux in CI, a Windows project for the real services, and the WPF app. The folder scanner, drive list, space check, logging, wording rules, theme and the message and question windows are copied from AM New PC rather than shared.
+
+## The rules
+
+These are built into the code, not just the screens.
+
+| Rule | Where |
+| --- | --- |
+| Never change or delete anything on the PC | `FolderScanner` only reads. `BackupWriterTests.Never_changes_anything_on_the_PC`. |
+| Never lose a good copy | A new copy is written as `.partial`, read back and compared with the original's fingerprint, and only then takes the place of the old copy (`SafeCopy.CopyAndCheck`). |
+| Files deleted from the PC stay in the backup | `BackupPlanner` marks them `onPc: false` in the details file. Nothing is removed from `Latest`. |
+| Ask before starting | The question box's default button is **Not now**. |
+| Never handle passwords | Nothing reads browser passwords, Wi-Fi keys or saved sign-ins. |
+| Calm, plain wording | `WordingRules`. `RepositoryWordingTests` checks every screen and string. |
+| Log everything | `%LocalAppData%\AMSoftware\Backup\logs`, one file a day. |
+| Test mode | `--dry-run` writes nothing to the drive. |
+
+## Phase 1: First backup
+
+**Never runs as administrator.** The manifest asks for `asInvoker`, so it always backs up the person using the PC.
+
+**Layout.** `<drive>\AM Backup\<PC name> (<user name>)\` holds `Latest\`, with one folder per source folder in the same shape as on the PC, plus `backup-details.json` and `About this backup.txt`. Plain folders, so the files open on any PC without the app. One folder per person per PC, so two people sharing a PC, or two PCs sharing a drive, never mix. A copy of the app goes in `AM Backup\` once.
+
+**Only what changed.** Built into phase 1 rather than phase 2, because a backup that copies everything every time is no use. A file is unchanged when its size and date match the details file (within 2 seconds, because FAT drives round times) and its copy is still in `Latest`. A missing copy is copied again. A damaged or missing details file means everything is checked and copied again.
+
+**Changed files in the free version.** The new copy replaces the old one in `Latest`, after it's been checked. Older versions (phase 2) are Pro.
+
+**Unticked folders.** Unticking a folder doesn't count as deleting its files: they stay in the backup and stay marked as on the PC.
+
+**OneDrive folders.** Ticked like any other. Files kept only online aren't on the PC, so they're left out and the note says so. Reading them would download them.
+
+**What's left out.** Program shortcuts (`.lnk`), `desktop.ini`, `Thumbs.db`, Office's `~$` lock files and linked folders, as in AM New PC.
+
+**Space.** Only new and changed files need room, plus 300 MB and 32 KB a file spare. FAT32 drives can't hold a file of 4 GB or more: those files are named before the backup starts and left out.
+
+**Stopping part way.** `The last backup didn't finish.txt` sits in the folder until a backup finishes. The details file is saved every 30 seconds while copying, so a stopped or unplugged backup carries on next time instead of starting again. Half-copied `.partial` files are cleared next time.
+
+**Choosing the drive.** If only one drive is plugged in it's chosen. Otherwise the drive that already holds this person's backup is chosen. The screen says when this PC was last backed up to the chosen drive.
+
+**Sleep.** The PC is kept awake while a backup runs.

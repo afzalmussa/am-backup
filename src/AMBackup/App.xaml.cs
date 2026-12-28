@@ -2,12 +2,14 @@ using System.Windows;
 using System.Windows.Threading;
 using AMBackup.Core.Backup;
 using AMBackup.Core.Configuration;
+using AMBackup.Core.Extras;
 using AMBackup.Core.Logging;
 using AMBackup.Core.Restore;
 using AMBackup.Services;
 using AMBackup.ViewModels;
 using AMBackup.Views;
 using AMBackup.Windows.Backup;
+using AMBackup.Windows.Extras;
 using AMBackup.Windows.Platform;
 
 namespace AMBackup;
@@ -62,8 +64,9 @@ public partial class App : Application
                 new WindowsFolderSource(_log),
                 new FolderScanner(_log),
                 new WindowsDriveList(_log),
-                new BackupWriter(_log, options.DryRun)),
-            new BackupEnvironment(Environment.MachineName, Environment.UserName, Environment.ProcessPath, TimeProvider.System),
+                new BackupWriter(_log, options.DryRun),
+                new ExtrasFinder(new WindowsExtraLocations(_log), new FolderScanner(_log), _log, AppPaths.Bookmarks)),
+            new BackupEnvironment(Environment.MachineName, Environment.UserName, Environment.ProcessPath, TimeProvider.System, AppPaths.DataRoot),
             dialogs,
             shell,
             _log,

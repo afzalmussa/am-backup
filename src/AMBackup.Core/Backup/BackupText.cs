@@ -27,6 +27,20 @@ public static class BackupText
     public const string ProblemTooBigForDrive = "It's 4 GB or bigger, and this drive can't hold files that big. A drive set up as exFAT or NTFS can.";
     public const string ProblemDetailsFile = "The backup's details file couldn't be saved, so the next backup will check every file again.";
 
+    /// <summary>A line under each extra in the list, saying what it is.</summary>
+    public static string ExtraNote(FolderKind kind) => kind switch
+    {
+        FolderKind.Email =>
+            "Email that Outlook keeps on this PC, such as old email or archives. Close Outlook before you back up, or these files can't be copied. " +
+            "Email accounts such as Outlook.com and Gmail are kept online, so they don't need backing up.",
+        FolderKind.GameSaves =>
+            "Progress that PC games keep in Saved Games and in Documents, in My Games. Some games keep saves online instead. " +
+            "If Documents is ticked too, these files are only copied once.",
+        FolderKind.Bookmarks =>
+            "Your saved websites from Edge, Chrome and Firefox, kept as files you can bring into any web browser.",
+        _ => "",
+    };
+
     public static string FolderSummary(FolderScan scan) =>
         scan.FileCount == 0 ? "Empty" : $"{Count(scan.FileCount, "file")}, {Size(scan.TotalBytes)}";
 
@@ -135,6 +149,18 @@ public static class BackupText
             "Everything else fits. A drive set up as exFAT or NTFS can hold them.",
         _ => $"It fits, with {Size(result.FreeBytes - result.NeededBytes)} to spare.",
     };
+
+    public static string ClearOfferText(ClearingPlan plan, long shortBy) => plan.IsEnough(shortBy)
+        ? $"Clearing the oldest {Count(plan.Versions.Count, "older copy", "older copies")} of changed files would make {Size(plan.Bytes)} of room, which is enough. The newest copy of every file stays."
+        : $"Clearing all {Count(plan.Versions.Count, "older copy", "older copies")} of changed files would make {Size(plan.Bytes)} of room, which still isn't enough. Choose a bigger drive, or untick some folders.";
+
+    public const string ClearHeading = "Clear the oldest older copies?";
+
+    public static string ClearBody(ClearingPlan plan) =>
+        $"AM Backup will delete the oldest {Count(plan.Versions.Count, "older copy", "older copies")} of changed files from the backup, making {Size(plan.Bytes)} of room.\n\n" +
+        "The newest copy of every file stays in the backup, and nothing on this PC is changed. Those older copies can't be got back afterwards.";
+
+    public const string ClearYes = "Clear them";
 
     public const string ConfirmHeading = "Start the backup?";
 

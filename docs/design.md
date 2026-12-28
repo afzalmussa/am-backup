@@ -78,3 +78,15 @@ These are built into the code, not just the screens.
 **Where they go.** Back where they were (the same kind of folder on this PC, Desktop to Desktop), or all together in `Desktop\Restored files <date>`. From a backup of another PC, the new folder is the starting choice.
 
 **Never replacing anything.** A file put back where nothing is gets its own name, so a deleted file comes back as it was. If something is already at the name, the copy gets "(restored)", then "(restored 2)" and so on. Written as `.partial`, checked against the fingerprint taken when it was backed up, and moved into place without overwriting. A copy that doesn't match isn't put back, and the reason is listed. Nothing in the backup is changed.
+
+## Phase 4: Home screen and extras
+
+**How up to date.** A box at the top of Back up is green (backed up in the last 7 days), amber (8 to 30 days, or the last backup didn't finish) or red (over 30 days, or never), with the drive and its free space after the last backup. It comes from `last-backup.json` in the app's own folder on this PC, so it works with the drive unplugged.
+
+**Extras.** Outlook email files (`.pst`, not `.ost`, which Outlook makes again from online), game saves (Saved Games and Documents\My Games) and bookmarks from Edge, Chrome and Firefox, saved as bookmarks HTML files. Copied from AM New PC, without the wallpaper. Game saves inside a ticked Documents are only copied once.
+
+**Bookmarks only change when they change.** They're saved to a fresh folder, then only files whose contents differ are swapped into `Bookmarks to back up`. Otherwise every backup would see new dates on the same bookmarks and Pro would keep a pointless older copy each time.
+
+**Getting extras back.** Email files, game saves and bookmarks have no single folder to go back to, so they always go in a `Restored files <date>` folder on the Desktop, and the result says so.
+
+**Full drive.** When the drive hasn't room and clearing the oldest older copies (by when they were replaced) would make enough, the screen offers it. Nothing is deleted until the person says yes in the question box, whose default is **Not now**. Only files inside `Older versions` are ever deleted, whatever the details file says, and the newest copy of every file always stays.

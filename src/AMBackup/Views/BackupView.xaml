@@ -5,11 +5,36 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:AMBackup.ViewModels"
              xmlns:backup="clr-namespace:AMBackup.Core.Backup;assembly=AMBackup.Core"
+             xmlns:status="clr-namespace:AMBackup.Core.Status;assembly=AMBackup.Core"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:BackupViewModel}">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="32,28" Focusable="False">
         <StackPanel MaxWidth="860" HorizontalAlignment="Left">
+            <!-- How up to date the backup is: green, amber or red. -->
+            <Border CornerRadius="8" Padding="20,16" Margin="0,0,0,24" BorderThickness="1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{StaticResource StatusProblemBackgroundBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource StatusProblemBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding StatusLevel}" Value="{x:Static status:StatusLevel.Good}">
+                                <Setter Property="Background" Value="{StaticResource StatusGoodBackgroundBrush}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource StatusGoodBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StatusLevel}" Value="{x:Static status:StatusLevel.DueSoon}">
+                                <Setter Property="Background" Value="{StaticResource StatusAttentionBackgroundBrush}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource StatusAttentionBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="{Binding StatusHeading}" Style="{StaticResource SubheadingText}" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Text="{Binding StatusDetail}" Style="{StaticResource BodyText}" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="Back up your files" Style="{StaticResource HeadingText}" />
             <TextBlock Style="{StaticResource BodyText}" Margin="0,10,0,20"
                        Text="This keeps a copy of your files on a USB drive or external hard drive. The first backup copies everything. After that, only new and changed files are copied. Nothing on this PC is changed or deleted." />
@@ -90,6 +115,14 @@
                                 </Style>
                             </TextBlock.Resources>
                         </TextBlock>
+                        <Border Background="{StaticResource SubtleHoverBrush}" CornerRadius="6" Padding="16,12" Margin="0,12,0,0"
+                                Visibility="{Binding CanOfferClear, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding ClearOfferText}" Style="{StaticResource BodyText}" />
+                                <Button Content="Clear the oldest older copies" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                        Command="{Binding ClearOlderVersionsCommand}" />
+                            </StackPanel>
+                        </Border>
                         <Button Content="Start backup" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0"
                                 Command="{Binding StartCommand}" />
                     </StackPanel>

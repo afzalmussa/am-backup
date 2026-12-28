@@ -41,7 +41,17 @@ public sealed class RestoreWriter(IAppLog log, bool dryRun) : IRestoreWriter
 
             var file = request.Files[i];
             progress?.Report(new RestoreProgress(i, request.Files.Count, file.Path));
-            var folder = newFolder is null ? FolderOnThisPc(request, file.Folder) : Path.Combine(newFolder, file.Folder);
+            string? folder;
+            if (newFolder is null && IsExtra(request, file.Folder))
+            {
+                // Email files, game saves and bookmarks have no single folder to go back to, so they go in a new folder on the Desktop.
+                newFolder = NewFolder(request);
+                log.Info($"{file.Folder} has no folder of its own to go back to, so it goes in {newFolder}.");
+            }
+
+            folder = newFolder is not null && (request.Destination == RestoreDestination.NewFolderOnDesktop || IsExtra(request, file.Folder))
+                ? Path.Combine(newFolder, file.Folder)
+                : FolderOnThisPc(request, file.Folder);
             if (folder is null)
             {
                 problems.Add(new FileProblem(file.Folder, file.Path, RestoreText.ProblemNoFolder(file.Folder)));
@@ -90,8 +100,13 @@ public sealed class RestoreWriter(IAppLog log, bool dryRun) : IRestoreWriter
             log.Info($"Got back {r.File.Folder}\\{r.File.Path} to {r.Target}.");
         }
 
-        return new RestoreResult(outcome, restored, problems, newFolder, dryRun);
+        return new RestoreResult(outcome, restored, problems, newFolder, dryRun,
+            ExtrasInNewFolder: newFolder is not null && request.Destination == RestoreDestination.WhereTheyWere);
     }
+
+    private static bool IsExtra(RestoreRequest request, string folderName) =>
+        request.Backup.Details.Folders.FirstOrDefault(f => string.Equals(f.Name, folderName, StringComparison.OrdinalIgnoreCase)) is { } f
+        && Extras.ExtrasFinder.Kinds.Contains(f.Kind);
 
     /// <summary>The same kind of folder on this PC (Desktop to Desktop), or where it was if this PC hasn't got one.</summary>
     private static string? FolderOnThisPc(RestoreRequest request, string folderName)

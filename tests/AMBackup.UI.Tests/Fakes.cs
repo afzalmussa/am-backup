@@ -155,6 +155,11 @@ internal sealed class FakePro(bool isPro, bool canGetPro = true) : IProAccess
     }
 }
 
+internal sealed class FakeNetworkSpace : AMBackup.Core.Network.INetworkSpace
+{
+    public (long Free, long Total)? GetSpace(string folder) => null;
+}
+
 internal static class Samples
 {
     public const long GB = 1024L * 1024 * 1024;
@@ -165,7 +170,7 @@ internal static class Samples
 
     public static BackupDrive Usb(long free = 32 * GB, string format = "exFAT", string root = @"E:\") => new(root, "SANDISK", free, 64 * GB, format, true);
 
-    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false, FakeExtras? extras = null, string? dataFolder = null, FakeScheduler? scheduler = null, FakePro? pro = null)
+    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false, FakeExtras? extras = null, string? dataFolder = null, FakeScheduler? scheduler = null, FakePro? pro = null, FakeNetworkSpace? network = null)
     {
         var drives = new FakeDrives();
         var writer = new FakeWriter();
@@ -179,7 +184,8 @@ internal static class Samples
                 writer,
                 extras,
                 scheduler,
-                pro),
+                pro,
+                network),
             new BackupEnvironment("KITCHEN-PC", "jo", null, TimeProvider.System, dataFolder),
             dialogs,
             shell,

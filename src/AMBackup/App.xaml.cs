@@ -5,12 +5,14 @@ using AMBackup.Core.Backup;
 using AMBackup.Core.Configuration;
 using AMBackup.Core.Extras;
 using AMBackup.Core.Logging;
+using AMBackup.Core.Network;
 using AMBackup.Core.Restore;
 using AMBackup.Services;
 using AMBackup.ViewModels;
 using AMBackup.Views;
 using AMBackup.Core.Licensing;
 using AMBackup.Windows.Licensing;
+using AMBackup.Windows.Network;
 using AMBackup.Windows.Automatic;
 using AMBackup.Windows.Backup;
 using AMBackup.Windows.Extras;
@@ -100,6 +102,11 @@ public partial class App : Application
         _log.Info($"Licence: {licence.Current.State}.");
         dialogs.Licence = new LicenceViewModel(licence, dialogs, shell, settings);
 
+        // USB and external drives, plus network folders the person added (Pro).
+        var pro = new LicenceProAccess(licence, settings, shell, _log);
+        var network = new WindowsNetworkSpace(_log);
+        var drives = new WithNetworkFolders(new WindowsDriveList(_log), network, () => pro.IsPro, AppPaths.DataRoot, _log);
+
         // Backing up by itself (Pro): a Task Scheduler task for this account only. Keeps its copy of the app up to date.
         var scheduler = new WindowsAutoBackupScheduler(_log, AppPaths.DataRoot, Environment.UserName, Environment.ProcessPath);
         _ = Task.Run(scheduler.KeepAppUpToDate);
@@ -109,11 +116,12 @@ public partial class App : Application
             new BackupServices(
                 new WindowsFolderSource(_log),
                 new FolderScanner(_log),
-                new WindowsDriveList(_log),
+                drives,
                 new BackupWriter(_log, options.DryRun),
                 new ExtrasFinder(new WindowsExtraLocations(_log), new FolderScanner(_log), _log, AppPaths.Bookmarks),
                 scheduler,
-                new LicenceProAccess(licence, settings, shell, _log)),
+                pro,
+                network),
             new BackupEnvironment(Environment.MachineName, Environment.UserName, Environment.ProcessPath, TimeProvider.System, AppPaths.DataRoot),
             dialogs,
             shell,
@@ -122,7 +130,7 @@ public partial class App : Application
 
         // Getting files back only reads from the drive and only adds files to this PC. It never replaces anything.
         var restore = new RestoreViewModel(
-            new RestoreServices(new WindowsDriveList(_log), new WindowsFolderSource(_log), new RestoreWriter(_log, options.DryRun)),
+            new RestoreServices(drives, new WindowsFolderSource(_log), new RestoreWriter(_log, options.DryRun)),
             new RestoreEnvironment(Environment.MachineName, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), TimeProvider.System),
             dialogs,
             shell,
@@ -202,16 +210,17 @@ public partial class App : Application
         {
             var licence = CreateLicence(AppSettings.LoadEmbedded());
             await licence.CheckIfDueAsync();
+            var isPro = licence.Current.IsPro;
             var runner = new AutoBackupRunner(
                 new AutoBackupServices(
                     new WindowsFolderSource(log),
                     new FolderScanner(log),
-                    new WindowsDriveList(log),
+                    new WithNetworkFolders(new WindowsDriveList(log), new WindowsNetworkSpace(log), () => isPro, AppPaths.DataRoot, log),
                     new BackupWriter(log, options.DryRun),
                     new ExtrasFinder(new WindowsExtraLocations(log), new FolderScanner(log), log, AppPaths.Bookmarks)),
                 log, AppPaths.DataRoot, Environment.MachineName, Environment.UserName, Environment.ProcessPath);
             using var stayAwake = new WindowsShell(log).StayAwake();
-            await Task.Run(() => runner.RunAsync(licence.Current.IsPro, DateTimeOffset.Now, CancellationToken.None));
+            await Task.Run(() => runner.RunAsync(isPro, DateTimeOffset.Now, CancellationToken.None));
         }
         catch (Exception ex)
         {

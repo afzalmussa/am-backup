@@ -101,8 +101,28 @@
                         </Border>
                         <TextBlock Text="{Binding LastBackupText}" Style="{StaticResource BodyText}" Margin="0,0,0,12"
                                    Visibility="{Binding HasLastBackupText, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
-                        <Button Content="Look again" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"
-                                Command="{Binding RefreshDrivesCommand}" />
+                        <WrapPanel>
+                            <Button Content="Look again" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0"
+                                    Command="{Binding RefreshDrivesCommand}" />
+                            <Button Content="Take this network folder off the list" Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding ForgetNetworkFolderCommand}"
+                                    Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
+                        </WrapPanel>
+
+                        <!-- Pro: a shared folder on another computer or a NAS. -->
+                        <StackPanel Margin="0,20,0,0" Visibility="{Binding CanUseNetwork, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Back up to a network folder (Pro)" FontWeight="SemiBold" Style="{StaticResource BodyText}" />
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,8"
+                                       Text="Type the address of a shared folder on another computer or a NAS, such as \\NAS\Backups. Open it in File Explorer first and tick Remember my credentials if it asks for a password, so AM Backup can reach it too." />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Add" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0"
+                                        Command="{Binding AddNetworkFolderCommand}" />
+                                <TextBox Style="{StaticResource AppTextBox}" Text="{Binding NetworkPath, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="Network folder address" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding NetworkMessage}" Style="{StaticResource BodyText}" Foreground="{StaticResource StatusAttentionBrush}" Margin="0,8,0,0"
+                                       Visibility="{Binding HasNetworkMessage, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

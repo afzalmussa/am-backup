@@ -37,6 +37,11 @@ public sealed record AutoBackupSettings
     /// <summary>Names of folders that were unticked, such as "Videos". Everything else is backed up.</summary>
     public IReadOnlyList<string> Unticked { get; init; } = [];
 
+    /// <summary>Network folders added as somewhere to back up to (Pro), such as \\NAS\Backups.</summary>
+    public IReadOnlyList<string> NetworkFolders { get; init; } = [];
+
+    public AutoBackupSettings WithNetworkFolder(string folder) => this with { NetworkFolders = [.. NetworkFolders, folder] };
+
     public bool Wants(SourceFolder folder) => !Unticked.Contains(folder.Name, StringComparer.OrdinalIgnoreCase);
 
     public static AutoBackupSettings Load(string folder, IAppLog log)

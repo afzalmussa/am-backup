@@ -4,6 +4,7 @@ using AMBackup.Core.Automatic;
 using AMBackup.Core.Backup;
 using AMBackup.Core.Extras;
 using AMBackup.Core.Logging;
+using AMBackup.Core.Network;
 using AMBackup.Core.Status;
 using AMBackup.Core.Platform;
 using AMBackup.Services;
@@ -25,7 +26,8 @@ public sealed record BackupServices(
     IBackupWriter Writer,
     IExtrasFinder? Extras = null,
     IAutoBackupScheduler? Scheduler = null,
-    IProAccess? Pro = null);
+    IProAccess? Pro = null,
+    INetworkSpace? Network = null);
 
 public enum BackupScreen
 {
@@ -73,7 +75,7 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNoDrives))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(ForgetNetworkFolderCommand))]
     private DriveChoiceViewModel? _selectedDrive;
 
     public bool HasNoDrives => Drives.Count == 0;
@@ -203,7 +205,73 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
         OnPropertyChanged(nameof(CanGetPro));
         OnPropertyChanged(nameof(ShowsProOffer));
         OnPropertyChanged(nameof(CanUseAutomatic));
+        OnPropertyChanged(nameof(CanUseNetwork));
         TurnOnAutomaticCommand.NotifyCanExecuteChanged();
+        AddNetworkFolderCommand.NotifyCanExecuteChanged();
+    }
+
+    // Pro: network folders.
+
+    public bool CanUseNetwork => IsPro && services.Network is not null && environment.DataFolder is not null;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddNetworkFolderCommand))]
+    private string _networkPath = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNetworkMessage))]
+    private string _networkMessage = "";
+
+    public bool HasNetworkMessage => NetworkMessage.Length > 0;
+
+    private bool CanAddNetworkFolder() => CanUseNetwork && NetworkPath.Trim().Length > 0;
+
+    /// <summary>Checks the folder can be reached and written to, then adds it to the list of places to back up to.</summary>
+    [RelayCommand(CanExecute = nameof(CanAddNetworkFolder))]
+    private async Task AddNetworkFolderAsync()
+    {
+        var folder = NetworkFolder.Normalise(NetworkPath);
+        if (folder is null)
+        {
+            NetworkMessage = NetworkText.NotAnAddress;
+            return;
+        }
+
+        var settings = Settings;
+        if (settings.NetworkFolders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+        {
+            NetworkMessage = NetworkText.AlreadyAdded;
+            return;
+        }
+
+        log.Info($"The person added the network folder {folder}.");
+        NetworkMessage = "Checking the folder";
+        var problem = await Task.Run(() => NetworkFolder.Describe(folder, services.Network!) is null ? NetworkText.CantReach : NetworkFolder.CheckCanWrite(folder, log));
+        if (problem is not null)
+        {
+            NetworkMessage = problem;
+            return;
+        }
+
+        Settings.WithNetworkFolder(folder).Save(environment.DataFolder!, log);
+        NetworkPath = "";
+        NetworkMessage = "";
+        RefreshDrives();
+        Drives.FirstOrDefault(d => string.Equals(d.Drive.Root, folder, StringComparison.OrdinalIgnoreCase))?.Select();
+    }
+
+    private bool CanForgetNetworkFolder() => SelectedDrive is { Drive.IsNetwork: true };
+
+    /// <summary>Takes the chosen network folder off the list. The backup in it is left as it is.</summary>
+    [RelayCommand(CanExecute = nameof(CanForgetNetworkFolder))]
+    private void ForgetNetworkFolder()
+    {
+        var folder = SelectedDrive!.Drive.Root;
+        log.Info($"The person took the network folder {folder} off the list.");
+        var settings = Settings;
+        (settings with { NetworkFolders = settings.NetworkFolders.Where(f => !string.Equals(f, folder, StringComparison.OrdinalIgnoreCase)).ToList() })
+            .Save(environment.DataFolder!, log);
+        RefreshDrives();
     }
 
     private bool CanTurnOnAutomatic() => CanUseAutomatic && !AutomaticIsOn;

@@ -10,7 +10,10 @@ public sealed partial class DriveChoiceViewModel(BackupDrive drive, Action<Drive
 
     public string Summary => BackupText.DriveSummary(Drive);
 
-    public string Kind => Drive.IsRemovable ? "USB drive" : "Hard drive";
+    public string Kind => Drive.IsNetwork ? AMBackup.Core.Network.NetworkText.Kind : Drive.IsRemovable ? "USB drive" : "Hard drive";
+
+    /// <summary>Chooses this drive, as if the person clicked it.</summary>
+    public void Select() => IsSelected = true;
 
     [ObservableProperty]
     private bool _isSelected;

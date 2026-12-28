@@ -373,4 +373,28 @@ public class BackupViewModelTests
         await model.StartCommand.ExecuteAsync(null);
         Assert.False(model.HasAutoNote);
     }
+
+    [Fact]
+    public async Task Network_folders_are_Pro_and_only_real_network_addresses_are_added()
+    {
+        using var temp = new TempFolder();
+        var pro = new FakePro(false);
+        var (model, drives, _, _, _) = Samples.Backup(dataFolder: temp.Path, pro: pro, network: new FakeNetworkSpace());
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+        model.FollowPro();
+        Assert.False(model.CanUseNetwork);
+
+        pro.Switch(true);
+        Assert.True(model.CanUseNetwork);
+        model.NetworkPath = @"C:\Users\Jo";
+        await model.AddNetworkFolderCommand.ExecuteAsync(null);
+        Assert.Equal(AMBackup.Core.Network.NetworkText.NotAnAddress, model.NetworkMessage);
+
+        model.NetworkPath = @"\\NAS\Backups";
+        await model.AddNetworkFolderCommand.ExecuteAsync(null);
+        Assert.Equal(AMBackup.Core.Network.NetworkText.CantReach, model.NetworkMessage);
+        Assert.Empty(AutoBackupSettings.Load(temp.Path, new MemoryLog()).NetworkFolders);
+        Assert.False(model.ForgetNetworkFolderCommand.CanExecute(null));
+    }
 }

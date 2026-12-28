@@ -72,7 +72,8 @@ public sealed record FolderScan(SourceFolder Folder, IReadOnlyList<ScannedFile> 
 /// <summary>A drive the backup can be saved to, such as a USB drive.</summary>
 /// <param name="Root">For example "E:\".</param>
 /// <param name="Format">The file system, such as "NTFS", "exFAT" or "FAT32".</param>
-public sealed record BackupDrive(string Root, string Label, long FreeBytes, long TotalBytes, string Format, bool IsRemovable)
+/// <param name="IsNetwork">A shared folder on another computer or a NAS, added by the person (Pro).</param>
+public sealed record BackupDrive(string Root, string Label, long FreeBytes, long TotalBytes, string Format, bool IsRemovable, bool IsNetwork = false)
 {
     /// <summary>FAT32 can't hold a single file of 4 GB or more.</summary>
     public long? LargestFileBytes => IsFat ? uint.MaxValue : null;

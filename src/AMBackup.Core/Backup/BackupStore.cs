@@ -11,6 +11,7 @@ public static class BackupStore
 {
     public const string RootFolderName = "AM Backup";
     public const string LatestFolderName = "Latest";
+    public const string OlderVersionsFolderName = "Older versions";
     public const string ReadMeFileName = "About this backup.txt";
     public const string NotFinishedFileName = "The last backup didn't finish.txt";
 
@@ -23,6 +24,19 @@ public static class BackupStore
         Path.Combine(RootFolder(driveRoot), SafeName($"{pcName} ({userName})"));
 
     public static string LatestFolder(string pcFolder) => Path.Combine(pcFolder, LatestFolderName);
+
+    public static string OlderVersionsFolder(string pcFolder) => Path.Combine(pcFolder, OlderVersionsFolderName);
+
+    /// <summary>
+    /// Where an older copy goes once a newer one takes its place: a folder named after when that older copy was
+    /// made, such as "...\Older versions\2026-12-27 1530\Desktop\letter.txt". So each dated folder holds the
+    /// files as they were backed up then.
+    /// </summary>
+    public static string OlderVersionPath(string pcFolder, DateTimeOffset backedUp, string folderName, string relativePath) =>
+        Path.Combine(OlderVersionsFolder(pcFolder), VersionFolderName(backedUp), folderName, relativePath);
+
+    public static string VersionFolderName(DateTimeOffset backedUp) =>
+        backedUp.ToString("yyyy-MM-dd HHmm", System.Globalization.CultureInfo.InvariantCulture);
 
     public static string DetailsPath(string pcFolder) => Path.Combine(pcFolder, BackupDetails.FileName);
 

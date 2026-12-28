@@ -167,7 +167,7 @@ public static class BackupText
             "Nothing had changed since the last backup, so nothing needed copying. You can now unplug the drive.",
         BackupOutcome.Done =>
             $"{Count(result.FilesCopied, "file")} ({Size(result.BytesCopied)}) were copied, and every copy matches the original. " +
-            "You can now unplug the drive.",
+            OlderVersionsPart(result) + "You can now unplug the drive.",
         BackupOutcome.DoneWithProblems =>
             $"{Count(result.FilesCopied, "file")} were copied and checked. {Count(result.Problems.Count, "file")} couldn't be. They're listed below with the reason. " +
             "Everything else is in the backup, and nothing on this PC was changed.",
@@ -178,12 +178,20 @@ public static class BackupText
             "Files copied before it stopped are kept.",
     };
 
+    private static string OlderVersionsPart(BackupResult result) => result.OlderVersionsKept switch
+    {
+        0 => "",
+        1 => "The copy from before of 1 changed file is kept in Older versions. ",
+        var n => $"The copies from before of {Count(n, "changed file")} are kept in Older versions. ",
+    };
+
     public const string DryRunResult = "Test mode is on, so nothing was copied. The log shows what would have happened.";
 
     public static string ReadMe(string pcName, string userName) =>
         $"This is a backup of {userName}'s files on {pcName}, made by AM Backup.\r\n\r\n" +
         $"The newest copy of every file is in the \"{BackupStore.LatestFolderName}\" folder, in the same folders as on the PC. You can open them on any PC.\r\n\r\n" +
         "Files deleted from the PC are kept here, so a mistake on the PC never empties the backup.\r\n\r\n" +
+        $"With AM Backup Pro, when a file changes, the copy from before is kept in \"{BackupStore.OlderVersionsFolderName}\", in a folder named after the date it was backed up.\r\n\r\n" +
         $"\"{BackupDetails.FileName}\" lets AM Backup check every file and only copy what's changed next time. Please leave it where it is.\r\n\r\n" +
         "AM Software, amsoftware.uk\r\n";
 

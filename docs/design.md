@@ -52,3 +52,15 @@ These are built into the code, not just the screens.
 **Choosing the drive.** If only one drive is plugged in it's chosen. Otherwise the drive that already holds this person's backup is chosen. The screen says when this PC was last backed up to the chosen drive.
 
 **Sleep.** The PC is kept awake while a backup runs.
+
+## Phase 2: Older versions
+
+**Where they go.** When a changed file's new copy has been checked, the old copy moves from `Latest` to `Older versions\<when the old copy was made>\<folder>\<path>`, such as `Older versions\2026-12-27 1530\Desktop\letter.txt`. Each dated folder holds files as they were backed up then, so it reads like a snapshot. It's a move on the same drive, so nothing is copied and the old copy is never at risk. If something is already at that name, a number is added, as in `letter (2).txt`.
+
+**Listed in the details file.** `olderVersions` records each one with its fingerprint, when it was made, when it was replaced and where it is, for Get files back (phase 3).
+
+**Pro only.** `BackupRequest.KeepOlderVersions` turns it on. It stays off until the licence is in (phase 5) and is switched on for Pro in phase 6. Without it, the checked new copy replaces the old one, as in phase 1.
+
+**Deleted files.** Not moved: they stay in `Latest`, marked as no longer on the PC, for free and Pro alike.
+
+**Room.** Older versions are never cleared without asking. Asking before clearing the oldest when the drive is full comes in phase 4.

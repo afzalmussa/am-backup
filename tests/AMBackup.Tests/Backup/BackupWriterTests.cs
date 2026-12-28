@@ -297,6 +297,74 @@ public sealed class BackupWriterTests : IDisposable
         Assert.Equal(BackupStage.Finishing, seen[^1].Stage);
     }
 
+    [Fact]
+    public async Task Without_Pro_a_changed_file_replaces_its_old_copy()
+    {
+        var letter = Write("Desktop/letter.txt", "first");
+        await Run(Request(Scan("Desktop")));
+        File.WriteAllText(letter, "second draft");
+
+        var result = await Run(Request(Scan("Desktop")) with { When = When.AddDays(1) });
+
+        Assert.Equal(0, result.OlderVersionsKept);
+        Assert.Equal("second draft", File.ReadAllText(Latest("Desktop", "letter.txt")));
+        Assert.False(Directory.Exists(BackupStore.OlderVersionsFolder(PcFolder)));
+    }
+
+    [Fact]
+    public async Task With_Pro_a_changed_files_old_copy_moves_to_a_dated_folder_in_Older_versions()
+    {
+        var letter = Write("Desktop/Letters/gas.txt", "first");
+        await Run(Request(Scan("Desktop")) with { KeepOlderVersions = true });
+        File.WriteAllText(letter, "second draft");
+        var second = When.AddDays(1);
+
+        var result = await Run(Request(Scan("Desktop")) with { When = second, KeepOlderVersions = true });
+
+        Assert.Equal(BackupOutcome.Done, result.Outcome);
+        Assert.Equal(1, result.OlderVersionsKept);
+        Assert.Equal("second draft", File.ReadAllText(Latest("Desktop", "Letters", "gas.txt")));
+        var old = BackupStore.OlderVersionPath(PcFolder, When, "Desktop", Path.Combine("Letters", "gas.txt"));
+        Assert.EndsWith(Path.Combine("Older versions", "2026-12-27 1530", "Desktop", "Letters", "gas.txt"), old, StringComparison.Ordinal);
+        Assert.Equal("first", File.ReadAllText(old));
+        var version = Assert.Single(Details().OlderVersions!);
+        Assert.Equal((When, second, "first".Length), (version.BackedUp, version.Replaced, (int)version.Size));
+        Assert.Equal(old, Path.Combine(PcFolder, version.Location));
+        Assert.Contains("Older versions", BackupText.ResultBody(result));
+    }
+
+    [Fact]
+    public async Task Every_change_keeps_another_older_version()
+    {
+        var letter = Write("Desktop/a.txt", "1");
+        for (var day = 0; day < 3; day++)
+        {
+            File.WriteAllText(letter, new string('x', day + 1));
+            await Run(Request(Scan("Desktop")) with { When = When.AddDays(day), KeepOlderVersions = true });
+        }
+
+        Assert.Equal(2, Details().OlderVersions!.Count);
+        Assert.Equal("xxx", File.ReadAllText(Latest("Desktop", "a.txt")));
+        Assert.Equal("x", File.ReadAllText(BackupStore.OlderVersionPath(PcFolder, When, "Desktop", "a.txt")));
+        Assert.Equal("xx", File.ReadAllText(BackupStore.OlderVersionPath(PcFolder, When.AddDays(1), "Desktop", "a.txt")));
+    }
+
+    [Fact]
+    public async Task An_older_version_never_replaces_one_already_there()
+    {
+        var letter = Write("Desktop/a.txt", "one");
+        await Run(Request(Scan("Desktop")) with { KeepOlderVersions = true });
+        var clash = BackupStore.OlderVersionPath(PcFolder, When, "Desktop", "a.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(clash)!);
+        File.WriteAllText(clash, "already here");
+        File.WriteAllText(letter, "two!");
+
+        await Run(Request(Scan("Desktop")) with { When = When.AddDays(1), KeepOlderVersions = true });
+
+        Assert.Equal("already here", File.ReadAllText(clash));
+        Assert.Equal("one", File.ReadAllText(Path.Combine(Path.GetDirectoryName(clash)!, "a (2).txt")));
+    }
+
     [Theory]
     [InlineData("KITCHEN-PC (jo)", "KITCHEN-PC (jo)")]
     [InlineData("A:B (jo)", "A-B (jo)")]

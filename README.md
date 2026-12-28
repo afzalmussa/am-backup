@@ -8,15 +8,15 @@ AM Backup keeps a copy of your files on a USB drive or external hard drive. The 
 
 It's made by [AM Software](https://www.amsoftware.uk), a small computer repair business.
 
-AM Backup is being built. There's no release to download yet.
+**[Download AMBackup.exe](https://github.com/afzalmussa/am-backup/releases/latest/download/AMBackup.exe)**, the latest version. There's nothing to install. Each release also has `AMBackup.exe.sha256`, its fingerprint, to check the download.
 
 ## What it does
 
-- **Backs up your folders.** Desktop, Documents, Pictures, Music, Videos and Downloads.
+- **Backs up your folders.** Desktop, Documents, Pictures, Music, Videos and Downloads, plus Outlook email files, game saves and your Edge, Chrome and Firefox bookmarks.
 - **Only copies what changed.** After the first backup, files that haven't changed are left as they are, so later backups are quick.
 - **Checks every copy.** Each copy is read back from the drive and compared with the original before it counts. Anything that couldn't be copied is listed with the reason.
 - **Keeps deleted files.** A file deleted from the PC stays in the backup.
-- **Says when you last backed up.** Choose your drive and it tells you when this PC was last backed up to it.
+- **Says when you last backed up.** A green, amber or red box at the top says how up to date your backup is, even with the drive unplugged. When the drive is full, it offers to clear the oldest older copies, and only does so if you say yes.
 - **Gets files back.** Find a file by name, tick it, and put it back where it was or in a new folder on the Desktop. A file already on the PC is never replaced: the copy from the backup gets "(restored)" added to its name. Getting files back is always free.
 - **Stays a normal folder.** Your files are in `AM Backup\<your PC>\Latest` on the drive, in the same folders as on the PC. You can open them on any PC, with or without the app.
 
@@ -63,7 +63,7 @@ Windows 10 or Windows 11, 64-bit.
 ## For developers
 
 - `src/AMBackup.Core`: backing up, checking, the details file, wording rules and logging. Targets plain `net10.0`, so it builds and tests on Linux.
-- `src/AMBackup.Windows`: the Windows versions of the Core interfaces (folders, drives, opening files).
+- `src/AMBackup.Windows`: the Windows versions of the Core interfaces (folders, drives, network folders, Task Scheduler, the licence and remembered passwords).
 - `src/AMBackup`: the WPF app.
 - `tests/AMBackup.Tests`: Core and repository tests, any OS. `tests/AMBackup.UI.Tests`: view models and window smoke tests, Windows only.
 
@@ -74,7 +74,7 @@ dotnet publish src/AMBackup -c Release -o publish
 
 Start with `--dry-run` to see what a backup would do without writing anything to the drive.
 
-Design decisions are in [docs/design.md](docs/design.md). How to try each version by hand is in [TESTING.md](TESTING.md).
+Design decisions are in [docs/design.md](docs/design.md). How to try each version by hand is in [TESTING.md](TESTING.md). How to publish a release is in [docs/releasing.md](docs/releasing.md).
 
 ## Licence
 

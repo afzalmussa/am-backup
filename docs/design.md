@@ -64,3 +64,17 @@ These are built into the code, not just the screens.
 **Deleted files.** Not moved: they stay in `Latest`, marked as no longer on the PC, for free and Pro alike.
 
 **Room.** Older versions are never cleared without asking. Asking before clearing the oldest when the drive is full comes in phase 4.
+
+## Phase 3: Get files back
+
+**Free for everyone.** Getting files back is never behind Pro, and the backup stays readable without the app.
+
+**Finding backups.** Every drive the Back up screen offers is searched for `AM Backup\*\backup-details.json`, newest first. This person's backup of this PC is chosen first, so it works on another PC too, such as after the old one breaks.
+
+**Dates.** "The newest copies" is everything in `Latest`. Each date that has older copies (Pro) is offered too: for each file, the copy that was newest just after that backup. Files deleted from the PC are listed, marked "No longer on the PC".
+
+**Choosing files.** A search box (every word must match the folder and path) and tick boxes, with **Tick all these** for a whole folder. At most 500 files are shown at once, so a big photo library doesn't freeze the screen. Ticks are kept while searching.
+
+**Where they go.** Back where they were (the same kind of folder on this PC, Desktop to Desktop), or all together in `Desktop\Restored files <date>`. From a backup of another PC, the new folder is the starting choice.
+
+**Never replacing anything.** A file put back where nothing is gets its own name, so a deleted file comes back as it was. If something is already at the name, the copy gets "(restored)", then "(restored 2)" and so on. Written as `.partial`, checked against the fingerprint taken when it was backed up, and moved into place without overwriting. A copy that doesn't match isn't put back, and the reason is listed. Nothing in the backup is changed.

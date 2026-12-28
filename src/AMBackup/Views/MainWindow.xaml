@@ -52,6 +52,9 @@
             <TabItem Header="Back up" AutomationProperties.Name="Back up">
                 <views:BackupView DataContext="{Binding Backup}" />
             </TabItem>
+            <TabItem Header="Get files back" AutomationProperties.Name="Get files back">
+                <views:RestoreView DataContext="{Binding Restore}" />
+            </TabItem>
         </TabControl>
 
         <!-- Footer -->

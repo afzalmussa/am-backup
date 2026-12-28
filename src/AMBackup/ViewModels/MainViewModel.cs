@@ -7,9 +7,10 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AMBackup.ViewModels;
 
-public sealed partial class MainViewModel(IAppLog log, IShell shell, AppOptions options, BackupViewModel backup) : ObservableObject
+public sealed partial class MainViewModel(IAppLog log, IShell shell, AppOptions options, BackupViewModel backup, RestoreViewModel restore) : ObservableObject
 {
     public const int BackUpTab = 0;
+    public const int RestoreTab = 1;
 
     public const string WebsiteAddress = "https://www.amsoftware.uk";
 
@@ -22,8 +23,20 @@ public sealed partial class MainViewModel(IAppLog log, IShell shell, AppOptions 
     /// <summary>The Back up tab.</summary>
     public BackupViewModel Backup { get; } = backup;
 
+    /// <summary>The Get files back tab.</summary>
+    public RestoreViewModel Restore { get; } = restore;
+
     [ObservableProperty]
     private int _selectedTab;
+
+    /// <summary>Looks for backups again each time Get files back is opened, in case a drive was plugged in.</summary>
+    partial void OnSelectedTabChanged(int value)
+    {
+        if (value == RestoreTab && Restore.IsChoosing)
+        {
+            _ = Restore.LoadAsync();
+        }
+    }
 
     [RelayCommand]
     private void OpenWebsite() => shell.OpenWebsite(WebsiteAddress);

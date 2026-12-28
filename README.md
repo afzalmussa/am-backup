@@ -17,6 +17,7 @@ AM Backup is being built. There's no release to download yet.
 - **Checks every copy.** Each copy is read back from the drive and compared with the original before it counts. Anything that couldn't be copied is listed with the reason.
 - **Keeps deleted files.** A file deleted from the PC stays in the backup.
 - **Says when you last backed up.** Choose your drive and it tells you when this PC was last backed up to it.
+- **Gets files back.** Find a file by name, tick it, and put it back where it was or in a new folder on the Desktop. A file already on the PC is never replaced: the copy from the backup gets "(restored)" added to its name. Getting files back is always free.
 - **Stays a normal folder.** Your files are in `AM Backup\<your PC>\Latest` on the drive, in the same folders as on the PC. You can open them on any PC, with or without the app.
 
 ## Is it safe to use?

@@ -1,6 +1,7 @@
 using AMBackup.Core.Backup;
 using AMBackup.Core.Logging;
 using AMBackup.Core.Platform;
+using AMBackup.Core.Restore;
 using AMBackup.Services;
 using AMBackup.ViewModels;
 
@@ -136,6 +137,52 @@ internal static class Samples
             new MemoryLog(),
             dryRun);
         return (model, drives, writer, dialogs, shell);
+    }
+}
+
+internal sealed class FakeRestoreWriter : IRestoreWriter
+{
+    public RestoreRequest? Request { get; private set; }
+
+    public Task<RestoreResult> RunAsync(RestoreRequest request, IProgress<RestoreProgress>? progress, CancellationToken cancellationToken)
+    {
+        Request = request;
+        var restored = request.Files.Select(f => new RestoredFile(f, Path.Combine(request.DesktopPath, f.Path))).ToList();
+        return Task.FromResult(new RestoreResult(RestoreOutcome.Done, restored, [], null, false));
+    }
+}
+
+internal static class RestoreSamples
+{
+    /// <summary>A drive in a temp folder holding a backup of KITCHEN-PC with the files given.</summary>
+    public static BackupDrive DriveWithBackup(TempFolder temp, string pcName, params string[] files)
+    {
+        var drive = Samples.Usb(root: temp.Combine("USB") + Path.DirectorySeparatorChar);
+        var pc = BackupStore.PcFolder(drive.Root, pcName, "jo");
+        Directory.CreateDirectory(pc);
+        var when = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        BackupStore.SaveDetails(pc, new BackupDetails
+        {
+            AppVersion = "0.3.0", PcName = pcName, UserName = "jo", FirstBackup = when, LastBackup = when, LastBackupComplete = true,
+            LastCompleteBackup = when,
+            Folders = [new DetailsFolder(FolderKind.Desktop, "Desktop", @"C:\Users\jo\Desktop")],
+            Files = files.Select(f => new DetailsFile("Desktop", f, 10, "aa", when.UtcDateTime, when)).ToList(),
+        });
+        return drive;
+    }
+
+    public static (RestoreViewModel Model, FakeDrives Drives, FakeRestoreWriter Writer, FakeDialogs Dialogs) Restore(string pcName = "KITCHEN-PC")
+    {
+        var drives = new FakeDrives();
+        var writer = new FakeRestoreWriter();
+        var dialogs = new FakeDialogs();
+        var model = new RestoreViewModel(
+            new RestoreServices(drives, new FakeFolders(Samples.Desktop), writer),
+            new RestoreEnvironment(pcName, @"C:\Users\jo\Desktop", TimeProvider.System),
+            dialogs,
+            new FakeShell(),
+            new MemoryLog());
+        return (model, drives, writer, dialogs);
     }
 }
 

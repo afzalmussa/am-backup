@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using AMBackup.Core.Backup;
 using AMBackup.Core.Configuration;
 using AMBackup.Core.Logging;
+using AMBackup.Core.Restore;
 using AMBackup.Services;
 using AMBackup.ViewModels;
 using AMBackup.Views;
@@ -68,7 +69,15 @@ public partial class App : Application
             _log,
             options.DryRun);
 
-        var viewModel = new MainViewModel(_log, shell, options, backup);
+        // Getting files back only reads from the drive and only adds files to this PC. It never replaces anything.
+        var restore = new RestoreViewModel(
+            new RestoreServices(new WindowsDriveList(_log), new WindowsFolderSource(_log), new RestoreWriter(_log, options.DryRun)),
+            new RestoreEnvironment(Environment.MachineName, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), TimeProvider.System),
+            dialogs,
+            shell,
+            _log);
+
+        var viewModel = new MainViewModel(_log, shell, options, backup, restore);
         var window = new MainWindow { DataContext = viewModel };
         MainWindow = window;
         window.Closing += (_, args) =>
@@ -86,6 +95,21 @@ public partial class App : Application
             if (backup.IsRunning)
             {
                 backup.StopCommand.Execute(null);
+            }
+
+            if (restore.IsRunning && !dialogs.Confirm(
+                    "Stop getting files back and close?",
+                    "Not all your files have been put back yet. If you close AM Backup now, the rest won't be. Files already put back stay where they are.",
+                    "Stop and close",
+                    "Keep going"))
+            {
+                args.Cancel = true;
+                return;
+            }
+
+            if (restore.IsRunning)
+            {
+                restore.StopCommand.Execute(null);
             }
         };
         window.ContentRendered += async (_, _) =>

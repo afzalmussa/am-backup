@@ -30,3 +30,16 @@ A FAT32 drive (many older or smaller USB sticks) can't hold files of 4 GB or mor
 ## Version 0.2 (phase 2): Older versions
 
 Older versions are Pro, and Pro arrives in version 0.5, so there's nothing new to see by hand in this version. The automated tests cover it. The hand checks are in version 0.6.
+
+## Version 0.3 (phase 3): Get files back
+
+Use the drive from the version 0.1 checks.
+
+1. **Finds the backup.** Open **Get files back**. Your backup is chosen, with your name, the PC, the drive and when it was last backed up.
+2. **No backup.** Unplug the drive and click **Look again**. A yellow note says no backups can be found. Plug it back in and click **Look again**.
+3. **Files.** The date says "The newest copies" and your files are listed with their folder, size and date. Type part of a folder name: only matching files show. Click **Tick all these**, clear the search, and the ticked count stays.
+4. **A deleted file comes back.** Delete a test file from your Desktop, back up, then find it here. It says "No longer on the PC". Tick it, leave **Back where they were**, click **Get them back** and say yes. It's back on your Desktop under its own name with its old date.
+5. **Never replaces.** Tick a file that's still on your Desktop and get it back. The original is untouched, and next to it is `name (restored).ext`.
+6. **New folder.** Choose **In a new folder on the Desktop** and get a few files back. A `Restored files <date>` folder appears on your Desktop with them inside. **Open the folder** opens it.
+7. **Another PC.** Plug the drive into another PC (or sign in as another Windows account) and open `AM Backup\AMBackup.exe` from it. Get files back lists the backup and starts with **In a new folder on the Desktop**.
+8. **The backup is unchanged.** Check `backup-details.json` on the drive has the same date as before.

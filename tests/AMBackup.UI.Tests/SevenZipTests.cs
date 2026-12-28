@@ -19,7 +19,7 @@ public class SevenZipTests
         }
 
         using var temp = new TempFolder();
-        const string password = "blue kettle £42";
+        const string password = "blue kettle #42!";
         var words = string.Concat(Enumerable.Repeat("Dear Sam, see you on Saturday. ", 5000));
         var zip = temp.Combine("letter.txt.zip");
         using (var output = File.Create(zip))

@@ -35,6 +35,9 @@ internal sealed class FakeDialogs : IDialogService
         return Answer;
     }
 
+    public int LicenceShown { get; private set; }
+
+    public void ShowLicence() => LicenceShown++;
 }
 
 internal sealed class FakeShell : IShell

@@ -20,6 +20,12 @@ AM Backup is being built. There's no release to download yet.
 - **Gets files back.** Find a file by name, tick it, and put it back where it was or in a new folder on the Desktop. A file already on the PC is never replaced: the copy from the backup gets "(restored)" added to its name. Getting files back is always free.
 - **Stays a normal folder.** Your files are in `AM Backup\<your PC>\Latest` on the drive, in the same folders as on the PC. You can open them on any PC, with or without the app.
 
+## Free and Pro
+
+Backing up, getting files back and the reminder are free for good. The free version keeps the newest copy of each file.
+
+AM Backup Pro is a one-off payment of £29.99 for up to 3 PCs, with no subscription. Click **Enter licence key** at the top of the window to switch it on, or to remove a PC you no longer use. Checking a licence sends only the key, AM Software's account number at Polar and a random label for the PC to Polar, who sell it.
+
 ## Is it safe to use?
 
 - It only reads from your PC. Nothing on it is changed, moved or deleted.

@@ -52,3 +52,13 @@ Use the drive from the version 0.1 checks.
 4. **Bookmarks aren't copied again.** Back up twice without changing any bookmarks. The second time, bookmarks aren't among the changed files.
 5. **Extras come back to a new folder.** On Get files back, tick a bookmarks file and a document, leave **Back where they were**, and get them back. The document goes back beside the original; the bookmarks go in `Restored files <date>` on the Desktop, and the result says why.
 6. **Full drive.** Needs older copies, so check this with Pro in version 0.6.
+
+## Version 0.5 (phase 5): Pro licence
+
+Needs a real AM Backup Pro key from Polar.
+
+1. The top of the window says **Free version** and there's no **Get Pro** button yet.
+2. Click **Enter licence key**, paste the key and click the button to switch it on. It says Pro is on, shows "Used on 1 of 3 PCs" and the top says **Pro**.
+3. Close and open the app: still **Pro**.
+4. Try a key from AM New PC or AM Update. It says it's for a different product.
+5. Click **Remove this PC**. It goes back to **Free version** and Polar shows the activation gone.

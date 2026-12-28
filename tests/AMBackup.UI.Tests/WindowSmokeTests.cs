@@ -110,6 +110,19 @@ public class WindowSmokeTests
     }
 
     [Fact]
+    public void Licence_window_loads()
+    {
+        WpfHost.Run(() =>
+        {
+            var manager = new AMBackup.Core.Licensing.LicenceManager(new ScriptedLicenceService(), new MemoryStore(), new MemoryLog(), false);
+            var window = new LicenceWindow { DataContext = new LicenceViewModel(manager, new FakeDialogs(), new FakeShell(), new AppSettings()) };
+            window.Show();
+            Assert.Contains(FindAll<TextBlock>(window), t => t.Text.Contains("AM Backup Pro", StringComparison.Ordinal));
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void Message_and_choice_windows_load()
     {
         WpfHost.Run(() =>

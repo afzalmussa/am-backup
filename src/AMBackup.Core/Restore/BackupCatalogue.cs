@@ -57,7 +57,7 @@ public static class BackupCatalogue
     {
         var pc = backup.PcFolder;
         var latest = backup.Details.Files.Select(f => new RestorableFile(f.Folder, f.Path, f.Size, f.Sha256, f.LastWriteUtc, f.BackedUp,
-            BackupStore.LatestPath(pc, f.Folder, f.Path), f.OnPc));
+            BackupStore.LatestPath(pc, f.Folder, f.Path, backup.Details.IsLocked), f.OnPc));
         if (point.When is not { } when)
         {
             return Sorted(latest);

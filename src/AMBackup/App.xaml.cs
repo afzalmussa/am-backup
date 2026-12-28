@@ -12,6 +12,7 @@ using AMBackup.ViewModels;
 using AMBackup.Views;
 using AMBackup.Core.Licensing;
 using AMBackup.Windows.Licensing;
+using AMBackup.Windows.Locking;
 using AMBackup.Windows.Network;
 using AMBackup.Windows.Automatic;
 using AMBackup.Windows.Backup;
@@ -107,6 +108,9 @@ public partial class App : Application
         var network = new WindowsNetworkSpace(_log);
         var drives = new WithNetworkFolders(new WindowsDriveList(_log), network, () => pro.IsPro, AppPaths.DataRoot, _log);
 
+        // Passwords for locked backups (Pro), kept only if the person asks, encrypted for this Windows account.
+        var passwords = new DpapiPasswordStore(AppPaths.Passwords, _log);
+
         // Backing up by itself (Pro): a Task Scheduler task for this account only. Keeps its copy of the app up to date.
         var scheduler = new WindowsAutoBackupScheduler(_log, AppPaths.DataRoot, Environment.UserName, Environment.ProcessPath);
         _ = Task.Run(scheduler.KeepAppUpToDate);
@@ -121,7 +125,8 @@ public partial class App : Application
                 new ExtrasFinder(new WindowsExtraLocations(_log), new FolderScanner(_log), _log, AppPaths.Bookmarks),
                 scheduler,
                 pro,
-                network),
+                network,
+                passwords),
             new BackupEnvironment(Environment.MachineName, Environment.UserName, Environment.ProcessPath, TimeProvider.System, AppPaths.DataRoot),
             dialogs,
             shell,
@@ -130,7 +135,7 @@ public partial class App : Application
 
         // Getting files back only reads from the drive and only adds files to this PC. It never replaces anything.
         var restore = new RestoreViewModel(
-            new RestoreServices(drives, new WindowsFolderSource(_log), new RestoreWriter(_log, options.DryRun)),
+            new RestoreServices(drives, new WindowsFolderSource(_log), new RestoreWriter(_log, options.DryRun), passwords),
             new RestoreEnvironment(Environment.MachineName, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), TimeProvider.System),
             dialogs,
             shell,
@@ -217,7 +222,8 @@ public partial class App : Application
                     new FolderScanner(log),
                     new WithNetworkFolders(new WindowsDriveList(log), new WindowsNetworkSpace(log), () => isPro, AppPaths.DataRoot, log),
                     new BackupWriter(log, options.DryRun),
-                    new ExtrasFinder(new WindowsExtraLocations(log), new FolderScanner(log), log, AppPaths.Bookmarks)),
+                    new ExtrasFinder(new WindowsExtraLocations(log), new FolderScanner(log), log, AppPaths.Bookmarks),
+                    new DpapiPasswordStore(AppPaths.Passwords, log)),
                 log, AppPaths.DataRoot, Environment.MachineName, Environment.UserName, Environment.ProcessPath);
             using var stayAwake = new WindowsShell(log).StayAwake();
             await Task.Run(() => runner.RunAsync(isPro, DateTimeOffset.Now, CancellationToken.None));

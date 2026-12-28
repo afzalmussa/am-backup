@@ -39,6 +39,11 @@ public sealed record BackupDetails
     /// <summary>Older copies of files, kept in "Older versions" when a newer copy took their place. Pro only. Missing before version 0.2.</summary>
     public IReadOnlyList<OlderVersion>? OlderVersions { get; init; }
 
+    /// <summary>Set when the backup is locked with a password (Pro): every file is then a zip locked with it.</summary>
+    public AMBackup.Core.Locking.BackupLock? Lock { get; init; }
+
+    public bool IsLocked => Lock is not null;
+
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,

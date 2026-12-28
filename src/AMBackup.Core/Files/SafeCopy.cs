@@ -30,7 +30,9 @@ public static class SafeCopy
     /// Called once the new copy has been checked, if there's an old copy at <paramref name="target"/>, to move
     /// the old copy somewhere else first. If it throws, the old copy stays where it is and the new copy is dropped.
     /// </param>
-    public static string CopyAndCheck(string source, string target, DateTime lastWriteUtc, CancellationToken cancellationToken, Action<string>? keepOld = null)
+    /// <param name="password">For a backup locked with a password (Pro): the copy is a zip locked with it, and checking it means unlocking it.</param>
+    public static string CopyAndCheck(string source, string target, DateTime lastWriteUtc, CancellationToken cancellationToken, Action<string>? keepOld = null,
+        string? password = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var partial = target + ".partial";
@@ -41,25 +43,53 @@ public static class SafeCopy
         try
         {
             string hash;
-            using (var input = OpenForReading(source))
-            using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize))
-            using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            if (password is not null)
             {
-                madePartial = true;
-                var buffer = new byte[BufferSize];
-                int read;
-                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                using (var input = OpenForReading(source))
+                using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    sha.AppendData(buffer, 0, read);
-                    output.Write(buffer, 0, read);
+                    madePartial = true;
+                    hash = AMBackup.Core.Locking.AesZip.Write(input, output, Path.GetFileName(source), password, lastWriteUtc.ToLocalTime(), cancellationToken);
+                    output.Flush(flushToDisk: true);
                 }
 
-                output.Flush(flushToDisk: true);
-                hash = Convert.ToHexStringLower(sha.GetHashAndReset());
+                using (var check = new FileStream(partial, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.SequentialScan))
+                {
+                    try
+                    {
+                        if (AMBackup.Core.Locking.AesZip.Read(check, password, null, cancellationToken) != hash)
+                        {
+                            throw new CopyDidNotMatchException(target);
+                        }
+                    }
+                    catch (InvalidDataException)
+                    {
+                        throw new CopyDidNotMatchException(target);
+                    }
+                }
+            }
+            else
+            {
+                using (var input = OpenForReading(source))
+                using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize))
+                using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                {
+                    madePartial = true;
+                    var buffer = new byte[BufferSize];
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        sha.AppendData(buffer, 0, read);
+                        output.Write(buffer, 0, read);
+                    }
+
+                    output.Flush(flushToDisk: true);
+                    hash = Convert.ToHexStringLower(sha.GetHashAndReset());
+                }
             }
 
-            if (Hash(partial, cancellationToken) != hash)
+            if (password is null && Hash(partial, cancellationToken) != hash)
             {
                 throw new CopyDidNotMatchException(target);
             }

@@ -150,6 +150,34 @@
                                         Command="{Binding ClearOlderVersionsCommand}" />
                             </StackPanel>
                         </Border>
+                        <!-- Pro: lock a new backup with a password, or type the password of one that's locked. -->
+                        <StackPanel Margin="0,14,0,0" Visibility="{Binding CanOfferLock, Converter={StaticResource BoolToVisibility}}">
+                            <CheckBox Style="{StaticResource ChoiceCheckBox}" IsChecked="{Binding LockNewBackup}" AutomationProperties.Name="{Binding LockOffer}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding LockOffer}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource MutedText}" FontSize="15" TextWrapping="Wrap"
+                                               Text="Each file is kept in a zip file locked with the password, so someone who finds the drive can't open your files. File and folder names can still be seen. If the password is forgotten, the files can't be got back by anyone, AM Software included." />
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                        <TextBlock Text="{Binding LockedNote}" Style="{StaticResource BodyText}" Margin="0,14,0,0"
+                                   Visibility="{Binding NeedsPassword, Converter={StaticResource BoolToVisibility}}" />
+                        <StackPanel Margin="0,10,0,0" Visibility="{Binding ShowsPasswordBoxes, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Password" Style="{StaticResource BodyText}" />
+                            <PasswordBox x:Name="BackupPassword" Style="{StaticResource AppPasswordBox}" Margin="0,4,0,0"
+                                         PasswordChanged="BackupPassword_PasswordChanged" AutomationProperties.Name="Password" />
+                            <StackPanel Visibility="{Binding ShowsRepeatBox, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="Type it again" Style="{StaticResource BodyText}" Margin="0,10,0,0" />
+                                <PasswordBox x:Name="BackupPasswordAgain" Style="{StaticResource AppPasswordBox}" Margin="0,4,0,0"
+                                             PasswordChanged="BackupPasswordAgain_PasswordChanged" AutomationProperties.Name="Type the password again" />
+                            </StackPanel>
+                            <CheckBox Style="{StaticResource ChoiceCheckBox}" IsChecked="{Binding RememberPassword}" Margin="0,12,0,0"
+                                      AutomationProperties.Name="Remember the password on this PC">
+                                <TextBlock TextWrapping="Wrap" Text="Remember the password on this PC, so it isn't asked for each time and backups by themselves can run" />
+                            </CheckBox>
+                        </StackPanel>
+                        <TextBlock Text="{Binding PasswordMessage}" Style="{StaticResource BodyText}" Foreground="{StaticResource StatusAttentionBrush}" Margin="0,8,0,0"
+                                   Visibility="{Binding HasPasswordMessage, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
                         <Button Content="Start backup" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0"
                                 Command="{Binding StartCommand}" />
                     </StackPanel>

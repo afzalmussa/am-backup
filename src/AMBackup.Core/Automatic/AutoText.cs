@@ -28,6 +28,9 @@ public static class AutoText
     public static string DriveFull(BackupDrive drive, long shortBy) =>
         $"The automatic backup to {drive.Label} didn't run because the drive needs {BackupText.Size(shortBy)} more free space. Open Back up to see what can be cleared.";
 
+    public static string PasswordNeeded(BackupDrive drive) =>
+        $"The automatic backup to {drive.Label} didn't run because the backup is locked with a password that isn't remembered on this PC. Back up by hand once and tick Remember the password on this PC.";
+
     public static string ResultNote(BackupResult result, BackupDrive drive) => result.Outcome switch
     {
         BackupOutcome.DoneWithProblems =>

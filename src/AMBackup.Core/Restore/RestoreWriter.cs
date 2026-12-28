@@ -27,6 +27,14 @@ public sealed class RestoreWriter(IAppLog log, bool dryRun) : IRestoreWriter
     {
         var restored = new List<RestoredFile>();
         var problems = new List<FileProblem>();
+        var locked = request.Backup.Details.Lock;
+        if (locked is not null && !locked.Matches(request.Password))
+        {
+            log.Warning($"{request.Backup.PcFolder} is locked with a password, and the right one wasn't given.");
+            return new RestoreResult(RestoreOutcome.PasswordNeeded, restored, problems, null, dryRun);
+        }
+
+        var password = locked is null ? null : request.Password;
         string? newFolder = request.Destination == RestoreDestination.NewFolderOnDesktop ? NewFolder(request) : null;
         log.Info($"Getting back {request.Files.Count} files from {request.Backup.PcFolder} to {newFolder ?? "where they were"}.");
 
@@ -68,7 +76,7 @@ public sealed class RestoreWriter(IAppLog log, bool dryRun) : IRestoreWriter
 
             try
             {
-                var target = CopyBack(file, wanted, cancellationToken);
+                var target = CopyBack(file, password, wanted, cancellationToken);
                 if (target is null)
                 {
                     problems.Add(new FileProblem(file.Folder, file.Path, RestoreText.ProblemDamaged));
@@ -158,7 +166,7 @@ public sealed class RestoreWriter(IAppLog log, bool dryRun) : IRestoreWriter
     }
 
     /// <returns>Where it went, or null if the copy in the backup didn't match its fingerprint.</returns>
-    private string? CopyBack(RestorableFile file, string wanted, CancellationToken cancellationToken)
+    private string? CopyBack(RestorableFile file, string? password, string wanted, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(wanted)!);
         var target = FreeName(wanted);
@@ -167,21 +175,40 @@ public sealed class RestoreWriter(IAppLog log, bool dryRun) : IRestoreWriter
         try
         {
             string hash;
-            using (var input = new FileStream(file.Source, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.SequentialScan))
-            using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize))
-            using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            if (password is not null)
             {
-                var buffer = new byte[BufferSize];
-                int read;
-                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                using var input = new FileStream(file.Source, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.SequentialScan);
+                using var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize);
+                try
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    sha.AppendData(buffer, 0, read);
-                    output.Write(buffer, 0, read);
+                    hash = AMBackup.Core.Locking.AesZip.Read(input, password, output, cancellationToken);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or AMBackup.Core.Locking.WrongPasswordException)
+                {
+                    log.Warning($"Couldn't unlock {file.Source}: {ex.Message}");
+                    hash = "";
                 }
 
                 output.Flush(flushToDisk: true);
-                hash = Convert.ToHexStringLower(sha.GetHashAndReset());
+            }
+            else
+            {
+                using (var input = new FileStream(file.Source, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.SequentialScan))
+                using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize))
+                using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                {
+                    var buffer = new byte[BufferSize];
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        sha.AppendData(buffer, 0, read);
+                        output.Write(buffer, 0, read);
+                    }
+
+                    output.Flush(flushToDisk: true);
+                    hash = Convert.ToHexStringLower(sha.GetHashAndReset());
+                }
             }
 
             if (!string.Equals(hash, file.Sha256, StringComparison.OrdinalIgnoreCase))

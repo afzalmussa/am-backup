@@ -11,7 +11,8 @@ using CommunityToolkit.Mvvm.Input;
 namespace AMBackup.ViewModels;
 
 /// <summary>The services the Get files back screen uses. Real ones in the app, fakes in the tests.</summary>
-public sealed record RestoreServices(IDriveList Drives, IFolderSource Folders, IRestoreWriter Writer);
+/// <param name="Passwords">Passwords remembered on this PC for locked backups, so they needn't be typed again.</param>
+public sealed record RestoreServices(IDriveList Drives, IFolderSource Folders, IRestoreWriter Writer, AMBackup.Core.Locking.IPasswordStore? Passwords = null);
 
 /// <param name="DesktopPath">Where a new folder of restored files goes.</param>
 public sealed record RestoreEnvironment(string PcName, string DesktopPath, TimeProvider Clock);
@@ -178,7 +179,30 @@ public sealed partial class RestoreViewModel(RestoreServices services, RestoreEn
         }
 
         SelectedPoint = Points.FirstOrDefault();
+        PasswordMessage = "";
+        OnPropertyChanged(nameof(IsLocked));
+        OnPropertyChanged(nameof(NeedsPassword));
     }
+
+    /// <summary>The chosen backup is locked with a password (made with Pro). Getting files back from it is still free.</summary>
+    public bool IsLocked => SelectedBackup?.Backup.Details.IsLocked ?? false;
+
+    /// <summary>Locked, and this PC doesn't remember its password.</summary>
+    public bool NeedsPassword => IsLocked && Remembered() is null;
+
+    /// <summary>Typed into the password box. Set from the window's code, because password boxes can't be bound.</summary>
+    public string Password { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPasswordMessage))]
+    private string _passwordMessage = "";
+
+    public bool HasPasswordMessage => PasswordMessage.Length > 0;
+
+    public string LockedNote => RestoreText.LockedNote;
+
+    private string? Remembered() =>
+        SelectedBackup?.Backup.Details.Lock is { } locked && services.Passwords?.Get(locked) is { } known && locked.Matches(known) ? known : null;
 
     partial void OnSelectedPointChanged(PointChoice? value)
     {
@@ -256,6 +280,19 @@ public sealed partial class RestoreViewModel(RestoreServices services, RestoreEn
     {
         var files = Chosen();
         var destination = PutWhereTheyWere ? RestoreDestination.WhereTheyWere : RestoreDestination.NewFolderOnDesktop;
+        string? password = null;
+        if (SelectedBackup!.Backup.Details.Lock is { } locked)
+        {
+            password = Remembered() ?? Password;
+            if (!locked.Matches(password))
+            {
+                log.Info("The password typed for the locked backup isn't the right one.");
+                PasswordMessage = RestoreText.WrongPassword;
+                return;
+            }
+
+            PasswordMessage = "";
+        }
         if (!dialogs.Confirm(RestoreText.ConfirmHeading, RestoreText.ConfirmBody(files.Count, destination), RestoreText.ConfirmYes, RestoreText.ConfirmNo))
         {
             log.Info("The person chose not to get the files back.");
@@ -278,7 +315,7 @@ public sealed partial class RestoreViewModel(RestoreServices services, RestoreEn
         try
         {
             var request = new RestoreRequest(SelectedBackup!.Backup, files, destination, services.Folders.GetFolders(), environment.DesktopPath,
-                environment.Clock.GetLocalNow());
+                environment.Clock.GetLocalNow(), password);
             result = await services.Writer.RunAsync(request, progress, _stop.Token);
         }
         catch (Exception ex)

@@ -184,8 +184,16 @@ public static class BackupText
         BackupOutcome.Done => "Your backup is up to date",
         BackupOutcome.DoneWithProblems => "Your backup is finished, but some files aren't in it",
         BackupOutcome.Stopped => "The backup was stopped",
+        BackupOutcome.PasswordNeeded => "This backup needs its password",
         _ => "The backup couldn't finish",
     };
+
+    public const string LockedReadMe =
+        "This backup is locked with a password. Each file is a zip file locked with it, with \".zip\" added to its name. " +
+        "To get files back, use Get files back in AM Backup, or open a file with 7-Zip (7-zip.org) and type the password. File and folder names aren't hidden.\r\n\r\n";
+
+    public const string PasswordNeededBody =
+        "This backup is locked with a password, and the password wasn't given or wasn't the right one, so nothing was copied. Type the password and try again.";
 
     public static string ResultBody(BackupResult result) => result.Outcome switch
     {
@@ -199,6 +207,7 @@ public static class BackupText
             "Everything else is in the backup, and nothing on this PC was changed.",
         BackupOutcome.Stopped =>
             "Nothing on this PC was changed. The files copied so far are in the backup, and the next backup carries on from there.",
+        BackupOutcome.PasswordNeeded => PasswordNeededBody,
         _ =>
             "The drive filled up or was unplugged. Nothing on this PC was changed. Check the drive is plugged in and has room, then back up again. " +
             "Files copied before it stopped are kept.",
@@ -213,9 +222,10 @@ public static class BackupText
 
     public const string DryRunResult = "Test mode is on, so nothing was copied. The log shows what would have happened.";
 
-    public static string ReadMe(string pcName, string userName) =>
+    public static string ReadMe(string pcName, string userName, bool locked = false) =>
         $"This is a backup of {userName}'s files on {pcName}, made by AM Backup.\r\n\r\n" +
         $"The newest copy of every file is in the \"{BackupStore.LatestFolderName}\" folder, in the same folders as on the PC. You can open them on any PC.\r\n\r\n" +
+        (locked ? LockedReadMe : "") +
         "Files deleted from the PC are kept here, so a mistake on the PC never empties the backup.\r\n\r\n" +
         $"With AM Backup Pro, when a file changes, the copy from before is kept in \"{BackupStore.OlderVersionsFolderName}\", in a folder named after the date it was backed up.\r\n\r\n" +
         $"\"{BackupDetails.FileName}\" lets AM Backup check every file and only copy what's changed next time. Please leave it where it is.\r\n\r\n" +

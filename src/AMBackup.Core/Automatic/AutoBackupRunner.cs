@@ -23,7 +23,9 @@ public enum AutoRunOutcome
 }
 
 /// <summary>What a backup by itself needs. Real ones in the app, fakes in the tests.</summary>
-public sealed record AutoBackupServices(IFolderSource Folders, IFolderScanner Scanner, IDriveList Drives, IBackupWriter Writer, IExtrasFinder? Extras);
+/// <param name="Passwords">Passwords remembered on this PC for locked backups. A locked backup without one is left for the person.</param>
+public sealed record AutoBackupServices(IFolderSource Folders, IFolderScanner Scanner, IDriveList Drives, IBackupWriter Writer, IExtrasFinder? Extras,
+    AMBackup.Core.Locking.IPasswordStore? Passwords = null);
 
 /// <summary>
 /// Run by Windows' Task Scheduler (Pro). Backs up to every plugged-in drive that already holds this PC's
@@ -106,10 +108,18 @@ public sealed class AutoBackupRunner(AutoBackupServices services, IAppLog log, s
                 continue;
             }
 
+            var password = details?.Lock is { } locked ? services.Passwords?.Get(locked) : null;
             log.Info($"Automatic backup to {drive.Root} ({drive.Label}) started.");
             var result = await services.Writer.RunAsync(
-                new BackupRequest(drive, scans, pcName, userName, now, appPath, KeepOlderVersions: true), null, cancellationToken);
+                new BackupRequest(drive, scans, pcName, userName, now, appPath, KeepOlderVersions: true, Password: password), null, cancellationToken);
             log.Info($"Automatic backup to {drive.Root} finished: {result.Outcome}, {result.FilesCopied} copied, {result.Problems.Count} problems.");
+
+            if (result.Outcome == BackupOutcome.PasswordNeeded)
+            {
+                new AutoRunNote(now, AutoText.PasswordNeeded(drive)).Save(dataFolder, log);
+                problem = true;
+                continue;
+            }
 
             if (result.DryRun || result.BackupFolder.Length == 0)
             {

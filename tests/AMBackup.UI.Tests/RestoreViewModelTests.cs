@@ -97,4 +97,30 @@ public class RestoreViewModelTests
         Assert.Equal(RestoreViewModel.MostShown, model.Shown.Count);
         Assert.StartsWith("Showing the first 500 of 600 files", model.ShownText, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_locked_backup_needs_its_password_unless_this_PC_remembers_it()
+    {
+        using var temp = new TempFolder();
+        var locked = AMBackup.Core.Locking.BackupLock.Make("blue kettle 42", iterations: 1000);
+        var passwords = new FakePasswords();
+        var (model, drives, writer, _) = RestoreSamples.Restore(passwords: passwords);
+        drives.Drives.Add(RestoreSamples.DriveWithBackup(temp, "KITCHEN-PC", locked, "letter.txt"));
+        await model.LoadAsync();
+        model.TickAllShownCommand.Execute(null);
+
+        Assert.True(model.NeedsPassword);
+        model.Password = "not it";
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Null(writer.Request);
+        Assert.Equal(AMBackup.Core.Restore.RestoreText.WrongPassword, model.PasswordMessage);
+
+        model.Password = "blue kettle 42";
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Equal("blue kettle 42", writer.Request!.Password);
+
+        passwords.Remember(locked, "blue kettle 42");
+        model.StartAgainCommand.Execute(null);
+        Assert.False(model.NeedsPassword);
+    }
 }

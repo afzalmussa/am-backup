@@ -7,6 +7,10 @@ using AMBackup.Core.Logging;
 namespace AMBackup.Core.Backup;
 
 /// <param name="AppPath">This app's own .exe. A copy goes on the drive so the files can be got back on another PC.</param>
+/// <param name="Password">
+/// Pro: locks a new backup with this password, or unlocks one that already is. Ignored for a backup made without one,
+/// because locking it would mean copying every file again.
+/// </param>
 /// <param name="KeepOlderVersions">Pro: when a changed file's new copy goes in, the old copy moves to "Older versions" instead of being replaced.</param>
 public sealed record BackupRequest(
     BackupDrive Drive,
@@ -15,7 +19,8 @@ public sealed record BackupRequest(
     string UserName,
     DateTimeOffset When,
     string? AppPath = null,
-    bool KeepOlderVersions = false);
+    bool KeepOlderVersions = false,
+    string? Password = null);
 
 public enum BackupStage
 {
@@ -41,6 +46,9 @@ public enum BackupOutcome
 
     /// <summary>The drive filled up or was unplugged.</summary>
     DriveProblem,
+
+    /// <summary>The backup is locked and the password was missing or wrong. Nothing was copied.</summary>
+    PasswordNeeded,
 }
 
 /// <param name="BackupFolder">This PC's folder on the drive, such as "E:\AM Backup\KITCHEN-PC (Sam)".</param>
@@ -84,6 +92,15 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
     {
         var pcFolder = BackupStore.PcFolder(request.Drive.Root, request.PcName, request.UserName);
         var before = BackupStore.LoadDetails(pcFolder, log);
+        if (before?.Lock is { } existing && !existing.Matches(request.Password))
+        {
+            log.Warning($"The backup in {pcFolder} is locked with a password, and the right one wasn't given. Nothing was copied.");
+            return new BackupResult(BackupOutcome.PasswordNeeded, pcFolder, 0, 0, 0, 0, 0, [], dryRun);
+        }
+
+        // A new backup is locked if a password was given. One that's already there stays as it was made.
+        var lockWith = before is null ? (request.Password is { } chosen ? AMBackup.Core.Locking.BackupLock.Make(chosen) : null) : before.Lock;
+        var password = lockWith is null ? null : request.Password;
         var plan = BackupPlanner.Plan(request.Folders, before, request.Drive, pcFolder);
         var problems = plan.TooBig
             .Select(f => new FileProblem(FolderOf(request, f), f.RelativePath, BackupText.ProblemTooBigForDrive))
@@ -113,7 +130,7 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
         {
             Directory.CreateDirectory(BackupStore.LatestFolder(pcFolder));
             File.WriteAllText(Path.Combine(pcFolder, BackupStore.NotFinishedFileName), BackupText.NotFinishedNote, Encoding.UTF8);
-            BackupStore.SaveDetails(pcFolder, Details(request, before, files.Values, versions, complete: false));
+            BackupStore.SaveDetails(pcFolder, Details(request, before, files.Values, versions, complete: false, lockWith));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -136,17 +153,17 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
 
             var (scan, file, reason) = plan.ToCopy[i];
             progress?.Report(new BackupProgress(BackupStage.Copying, i, plan.ToCopy.Count, bytesDone, bytesTotal, file.RelativePath));
-            var target = BackupStore.LatestPath(pcFolder, scan.Folder.Name, file.RelativePath);
+            var target = BackupStore.LatestPath(pcFolder, scan.Folder.Name, file.RelativePath, password is not null);
 
             try
             {
                 Action<string>? keepOld = null;
                 if (request.KeepOlderVersions && files.TryGetValue(DetailsFile.FileKey(scan.Folder.Name, file.RelativePath), out var old))
                 {
-                    keepOld = current => versions.Add(MoveToOlderVersions(pcFolder, current, old, request.When));
+                    keepOld = current => versions.Add(MoveToOlderVersions(pcFolder, current, old, request.When, password is not null));
                 }
 
-                var hash = SafeCopy.CopyAndCheck(file.FullPath, target, file.LastWriteUtc, cancellationToken, keepOld);
+                var hash = SafeCopy.CopyAndCheck(file.FullPath, target, file.LastWriteUtc, cancellationToken, keepOld, password);
                 var entry = new DetailsFile(scan.Folder.Name, file.RelativePath, file.Size, hash, file.LastWriteUtc, request.When);
                 files[entry.Key] = entry;
                 bytesDone += file.Size;
@@ -183,7 +200,7 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
 
             if (sinceSave.Elapsed >= SaveEvery)
             {
-                TrySaveDetails(pcFolder, Details(request, before, files.Values, versions, complete: false));
+                TrySaveDetails(pcFolder, Details(request, before, files.Values, versions, complete: false, lockWith));
                 sinceSave.Restart();
             }
         }
@@ -194,8 +211,8 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
             var complete = outcome is BackupOutcome.Done;
             try
             {
-                BackupStore.SaveDetails(pcFolder, Details(request, before, files.Values, versions, complete));
-                File.WriteAllText(Path.Combine(pcFolder, BackupStore.ReadMeFileName), BackupText.ReadMe(request.PcName, request.UserName), Encoding.UTF8);
+                BackupStore.SaveDetails(pcFolder, Details(request, before, files.Values, versions, complete, lockWith));
+                File.WriteAllText(Path.Combine(pcFolder, BackupStore.ReadMeFileName), BackupText.ReadMe(request.PcName, request.UserName, lockWith is not null), Encoding.UTF8);
                 if (complete)
                 {
                     File.Delete(Path.Combine(pcFolder, BackupStore.NotFinishedFileName));
@@ -213,7 +230,7 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
         else
         {
             // The drive may be back already. If not, the details saved part way through still count.
-            TrySaveDetails(pcFolder, Details(request, before, files.Values, versions, complete: false));
+            TrySaveDetails(pcFolder, Details(request, before, files.Values, versions, complete: false, lockWith));
         }
 
         if (outcome is BackupOutcome.Done && problems.Count > 0)
@@ -231,7 +248,8 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
             versions.Count - (before?.OlderVersions?.Count ?? 0));
     }
 
-    private static BackupDetails Details(BackupRequest request, BackupDetails? before, IEnumerable<DetailsFile> files, IReadOnlyList<OlderVersion> versions, bool complete)
+    private static BackupDetails Details(BackupRequest request, BackupDetails? before, IEnumerable<DetailsFile> files, IReadOnlyList<OlderVersion> versions, bool complete,
+        AMBackup.Core.Locking.BackupLock? lockWith)
     {
         // Keep folders from earlier backups that weren't ticked this time, so their files still have an owner.
         var folders = (before?.Folders ?? []).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
@@ -252,6 +270,7 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
             Folders = folders.Values.OrderBy(f => f.Kind).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList(),
             Files = files.OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase).ToList(),
             OlderVersions = versions.Count == 0 && before?.OlderVersions is null ? null : versions.ToList(),
+            Lock = lockWith,
         };
     }
 
@@ -259,9 +278,9 @@ public sealed class BackupWriter(IAppLog log, bool dryRun) : IBackupWriter
     /// Moves the old copy out of "Latest" into its dated folder in "Older versions". A move on the same drive,
     /// so nothing is copied and the old copy is never at risk. If something is already at that name, a number is added.
     /// </summary>
-    private OlderVersion MoveToOlderVersions(string pcFolder, string current, DetailsFile old, DateTimeOffset replaced)
+    private OlderVersion MoveToOlderVersions(string pcFolder, string current, DetailsFile old, DateTimeOffset replaced, bool locked)
     {
-        var destination = BackupStore.OlderVersionPath(pcFolder, old.BackedUp, old.Folder, old.Path);
+        var destination = BackupStore.OlderVersionPath(pcFolder, old.BackedUp, old.Folder, old.Path, locked);
         var stem = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetFileNameWithoutExtension(destination));
         var extension = Path.GetExtension(destination);
         for (var n = 2; File.Exists(destination); n++)

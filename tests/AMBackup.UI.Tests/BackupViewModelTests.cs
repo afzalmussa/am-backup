@@ -1,5 +1,6 @@
 using AMBackup.Core.Backup;
 using AMBackup.Core.Automatic;
+using AMBackup.Core.Locking;
 using AMBackup.Core.Status;
 using AMBackup.ViewModels;
 
@@ -396,5 +397,93 @@ public class BackupViewModelTests
         Assert.Equal(AMBackup.Core.Network.NetworkText.CantReach, model.NetworkMessage);
         Assert.Empty(AutoBackupSettings.Load(temp.Path, new MemoryLog()).NetworkFolders);
         Assert.False(model.ForgetNetworkFolderCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_new_backup_can_be_locked_with_a_password_that_is_checked_first()
+    {
+        using var temp = new TempFolder();
+        var drive = Samples.Usb(root: temp.Combine("USB") + Path.DirectorySeparatorChar);
+        var (model, drives, writer, dialogs, _) = Samples.Backup(pro: new FakePro(true), passwords: new FakePasswords());
+        drives.Drives.Add(drive);
+        await model.LoadAsync();
+        model.FollowPro();
+
+        Assert.True(model.CanOfferLock);
+        Assert.False(model.ShowsPasswordBoxes);
+        model.LockNewBackup = true;
+        Assert.True(model.ShowsRepeatBox);
+
+        model.Password = "short";
+        model.PasswordAgain = "short";
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Null(writer.Request);
+        Assert.Equal(LockText.TooShort, model.PasswordMessage);
+
+        model.Password = "blue kettle 42";
+        model.PasswordAgain = "blue kettle 24";
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Equal(LockText.DoNotMatch, model.PasswordMessage);
+
+        model.PasswordAgain = "blue kettle 42";
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Equal("blue kettle 42", writer.Request!.Password);
+        Assert.Contains(LockText.ConfirmBody, dialogs.Asked);
+    }
+
+    [Fact]
+    public async Task Without_Pro_there_is_no_lock_and_a_backup_has_no_password()
+    {
+        var (model, drives, writer, _, _) = Samples.Backup(pro: new FakePro(false));
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+        model.FollowPro();
+        model.LockNewBackup = true;
+        model.Password = model.PasswordAgain = "blue kettle 42";
+
+        Assert.False(model.CanOfferLock);
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Null(writer.Request!.Password);
+    }
+
+    [Fact]
+    public async Task A_locked_backup_asks_for_its_password_unless_this_PC_remembers_it()
+    {
+        using var temp = new TempFolder();
+        var locked = LockedDrive(temp, out var drive);
+        var passwords = new FakePasswords();
+        var (model, drives, writer, _, _) = Samples.Backup(pro: new FakePro(true), passwords: passwords);
+        drives.Drives.Add(drive);
+        await model.LoadAsync();
+        model.FollowPro();
+
+        Assert.False(model.CanOfferLock);
+        Assert.True(model.NeedsPassword);
+        Assert.False(model.ShowsRepeatBox);
+        model.Password = "wrong one";
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Null(writer.Request);
+        Assert.Equal(LockText.WrongPassword, model.PasswordMessage);
+
+        passwords.Remember(locked, "blue kettle 42");
+        model.RefreshDrivesCommand.Execute(null);
+        Assert.False(model.NeedsPassword);
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.Equal("blue kettle 42", writer.Request!.Password);
+    }
+
+    private static BackupLock LockedDrive(TempFolder temp, out BackupDrive drive)
+    {
+        drive = Samples.Usb(root: temp.Combine("USB") + Path.DirectorySeparatorChar);
+        var pc = BackupStore.PcFolder(drive.Root, "KITCHEN-PC", "jo");
+        Directory.CreateDirectory(pc);
+        var locked = BackupLock.Make("blue kettle 42", iterations: 1000);
+        var when = DateTimeOffset.Now.AddDays(-1);
+        BackupStore.SaveDetails(pc, new BackupDetails
+        {
+            AppVersion = "0.6.0", PcName = "KITCHEN-PC", UserName = "jo", FirstBackup = when, LastBackup = when, LastBackupComplete = true,
+            LastCompleteBackup = when, Folders = [], Files = [], Lock = locked,
+        });
+        return locked;
     }
 }

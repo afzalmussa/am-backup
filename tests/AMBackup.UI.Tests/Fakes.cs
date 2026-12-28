@@ -155,6 +155,15 @@ internal sealed class FakePro(bool isPro, bool canGetPro = true) : IProAccess
     }
 }
 
+internal sealed class FakePasswords : AMBackup.Core.Locking.IPasswordStore
+{
+    public Dictionary<string, string> Known { get; } = [];
+
+    public string? Get(AMBackup.Core.Locking.BackupLock backup) => Known.GetValueOrDefault(backup.Salt);
+
+    public void Remember(AMBackup.Core.Locking.BackupLock backup, string password) => Known[backup.Salt] = password;
+}
+
 internal sealed class FakeNetworkSpace : AMBackup.Core.Network.INetworkSpace
 {
     public (long Free, long Total)? GetSpace(string folder) => null;
@@ -170,7 +179,7 @@ internal static class Samples
 
     public static BackupDrive Usb(long free = 32 * GB, string format = "exFAT", string root = @"E:\") => new(root, "SANDISK", free, 64 * GB, format, true);
 
-    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false, FakeExtras? extras = null, string? dataFolder = null, FakeScheduler? scheduler = null, FakePro? pro = null, FakeNetworkSpace? network = null)
+    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false, FakeExtras? extras = null, string? dataFolder = null, FakeScheduler? scheduler = null, FakePro? pro = null, FakeNetworkSpace? network = null, FakePasswords? passwords = null)
     {
         var drives = new FakeDrives();
         var writer = new FakeWriter();
@@ -185,7 +194,8 @@ internal static class Samples
                 extras,
                 scheduler,
                 pro,
-                network),
+                network,
+                passwords),
             new BackupEnvironment("KITCHEN-PC", "jo", null, TimeProvider.System, dataFolder),
             dialogs,
             shell,
@@ -210,7 +220,9 @@ internal sealed class FakeRestoreWriter : IRestoreWriter
 internal static class RestoreSamples
 {
     /// <summary>A drive in a temp folder holding a backup of KITCHEN-PC with the files given.</summary>
-    public static BackupDrive DriveWithBackup(TempFolder temp, string pcName, params string[] files)
+    public static BackupDrive DriveWithBackup(TempFolder temp, string pcName, params string[] files) => DriveWithBackup(temp, pcName, null, files);
+
+    public static BackupDrive DriveWithBackup(TempFolder temp, string pcName, AMBackup.Core.Locking.BackupLock? locked, params string[] files)
     {
         var drive = Samples.Usb(root: temp.Combine("USB") + Path.DirectorySeparatorChar);
         var pc = BackupStore.PcFolder(drive.Root, pcName, "jo");
@@ -222,17 +234,19 @@ internal static class RestoreSamples
             LastCompleteBackup = when,
             Folders = [new DetailsFolder(FolderKind.Desktop, "Desktop", @"C:\Users\jo\Desktop")],
             Files = files.Select(f => new DetailsFile("Desktop", f, 10, "aa", when.UtcDateTime, when)).ToList(),
+            Lock = locked,
         });
         return drive;
     }
 
-    public static (RestoreViewModel Model, FakeDrives Drives, FakeRestoreWriter Writer, FakeDialogs Dialogs) Restore(string pcName = "KITCHEN-PC")
+    public static (RestoreViewModel Model, FakeDrives Drives, FakeRestoreWriter Writer, FakeDialogs Dialogs) Restore(string pcName = "KITCHEN-PC",
+        FakePasswords? passwords = null)
     {
         var drives = new FakeDrives();
         var writer = new FakeRestoreWriter();
         var dialogs = new FakeDialogs();
         var model = new RestoreViewModel(
-            new RestoreServices(drives, new FakeFolders(Samples.Desktop), writer),
+            new RestoreServices(drives, new FakeFolders(Samples.Desktop), writer, passwords),
             new RestoreEnvironment(pcName, @"C:\Users\jo\Desktop", TimeProvider.System),
             dialogs,
             new FakeShell(),

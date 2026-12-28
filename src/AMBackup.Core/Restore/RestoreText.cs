@@ -49,6 +49,10 @@ public static class RestoreText
     public const string ConfirmYes = "Get them back";
     public const string ConfirmNo = "Not now";
 
+    public const string LockedNote = "This backup is locked with a password. Type it here to get files back.";
+
+    public const string WrongPassword = "That isn't the password this backup was locked with, so nothing was got back. Check Caps Lock is off and try again.";
+
     public static string Progress(RestoreProgress progress) =>
         $"Copying and checking file {progress.FilesDone + 1:N0} of {progress.FilesTotal:N0}";
 
@@ -56,6 +60,7 @@ public static class RestoreText
     {
         RestoreOutcome.Done => "Your files are back",
         RestoreOutcome.DoneWithProblems => "Some of your files are back",
+        RestoreOutcome.PasswordNeeded => "That password isn't the right one",
         _ => "Getting files back was stopped",
     };
 
@@ -67,6 +72,11 @@ public static class RestoreText
         }
 
         var renamed = result.Restored.Count(r => !string.Equals(Path.GetFileName(r.Target), Path.GetFileName(r.File.Path), StringComparison.OrdinalIgnoreCase));
+        if (result.Outcome == RestoreOutcome.PasswordNeeded)
+        {
+            return WrongPassword;
+        }
+
         var text = result.Outcome switch
         {
             RestoreOutcome.Stopped => $"{BackupText.Count(result.Restored.Count, "file")} were put back before it stopped. Nothing else was changed.",

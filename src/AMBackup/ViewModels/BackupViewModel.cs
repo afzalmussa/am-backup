@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using AMBackup.Core.Automatic;
 using AMBackup.Core.Backup;
 using AMBackup.Core.Extras;
+using AMBackup.Core.Locking;
 using AMBackup.Core.Logging;
 using AMBackup.Core.Network;
 using AMBackup.Core.Status;
@@ -27,7 +28,8 @@ public sealed record BackupServices(
     IExtrasFinder? Extras = null,
     IAutoBackupScheduler? Scheduler = null,
     IProAccess? Pro = null,
-    INetworkSpace? Network = null);
+    INetworkSpace? Network = null,
+    AMBackup.Core.Locking.IPasswordStore? Passwords = null);
 
 public enum BackupScreen
 {
@@ -206,8 +208,80 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
         OnPropertyChanged(nameof(ShowsProOffer));
         OnPropertyChanged(nameof(CanUseAutomatic));
         OnPropertyChanged(nameof(CanUseNetwork));
+        RefreshLock();
         TurnOnAutomaticCommand.NotifyCanExecuteChanged();
         AddNetworkFolderCommand.NotifyCanExecuteChanged();
+    }
+
+    // Pro: locking a backup with a password.
+
+    /// <summary>A new backup on the chosen drive can be locked with a password.</summary>
+    public bool CanOfferLock => IsPro && SelectedDrive is not null && _details is null;
+
+    /// <summary>The backup on the chosen drive is locked with a password.</summary>
+    public bool IsLockedBackup => _details?.IsLocked ?? false;
+
+    /// <summary>Locked, and this PC doesn't remember the password.</summary>
+    public bool NeedsPassword => IsLockedBackup && RememberedPassword() is null;
+
+    public bool ShowsPasswordBoxes => (CanOfferLock && LockNewBackup) || NeedsPassword;
+
+    public bool ShowsRepeatBox => CanOfferLock && LockNewBackup;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsPasswordBoxes), nameof(ShowsRepeatBox))]
+    private bool _lockNewBackup;
+
+    [ObservableProperty]
+    private bool _rememberPassword = true;
+
+    /// <summary>Set from the window's code, because password boxes can't be bound. Never logged or saved unless remembered.</summary>
+    public string Password { get; set; } = "";
+
+    public string PasswordAgain { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPasswordMessage))]
+    private string _passwordMessage = "";
+
+    public bool HasPasswordMessage => PasswordMessage.Length > 0;
+
+    public string LockOffer => LockText.Offer;
+
+    public string LockedNote => LockText.LockedNote;
+
+    private string? RememberedPassword() =>
+        _details?.Lock is { } locked && services.Passwords?.Get(locked) is { } known && locked.Matches(known) ? known : null;
+
+    private void RefreshLock()
+    {
+        OnPropertyChanged(nameof(CanOfferLock));
+        OnPropertyChanged(nameof(IsLockedBackup));
+        OnPropertyChanged(nameof(NeedsPassword));
+        OnPropertyChanged(nameof(ShowsPasswordBoxes));
+        OnPropertyChanged(nameof(ShowsRepeatBox));
+    }
+
+    /// <summary>The password to use for this backup, or why not. Null password with no problem means no lock.</summary>
+    private (string? Password, string? Problem) ChoosePassword()
+    {
+        if (_details?.Lock is { } locked)
+        {
+            var password = RememberedPassword() ?? Password;
+            return locked.Matches(password) ? (password, null) : (null, LockText.WrongPassword);
+        }
+
+        if (!CanOfferLock || !LockNewBackup)
+        {
+            return (null, null);
+        }
+
+        if (Password.Length < AMBackup.Core.Locking.BackupLock.MinimumLength)
+        {
+            return (null, LockText.TooShort);
+        }
+
+        return Password == PasswordAgain ? (Password, null) : (null, LockText.DoNotMatch);
     }
 
     // Pro: network folders.
@@ -447,6 +521,8 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
 
         _details = BackupStore.LoadDetails(PcFolder(SelectedDrive.Drive), log);
         LastBackupText = BackupText.LastBackup(_details, environment.Clock.GetLocalNow());
+        PasswordMessage = "";
+        RefreshLock();
     }
 
     /// <summary>
@@ -530,6 +606,20 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
         var drive = SelectedDrive!.Drive;
         var scans = ChosenScans();
         var plan = _plan!;
+        var (password, passwordProblem) = ChoosePassword();
+        if (passwordProblem is not null)
+        {
+            log.Info("The backup didn't start: the password wasn't right.");
+            PasswordMessage = passwordProblem;
+            return;
+        }
+
+        PasswordMessage = "";
+        if (password is not null && _details is null && !dialogs.Confirm(LockText.ConfirmHeading, LockText.ConfirmBody, LockText.ConfirmYes, BackupText.ConfirmNo))
+        {
+            log.Info("The person chose not to lock the new backup after all.");
+            return;
+        }
 
         if (plan.ToCopy.Count > 0 && !dialogs.Confirm(BackupText.ConfirmHeading, BackupText.ConfirmBody(plan, drive), BackupText.ConfirmYes, BackupText.ConfirmNo))
         {
@@ -557,7 +647,7 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
         });
 
         var request = new BackupRequest(drive, scans, environment.PcName, environment.UserName, environment.Clock.GetLocalNow(), environment.AppPath,
-            KeepOlderVersions: IsPro);
+            KeepOlderVersions: IsPro, Password: password);
         RememberTicked();
 
         BackupResult result;
@@ -578,6 +668,13 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
             _stop.Dispose();
             _stop = null;
             StopCommand.NotifyCanExecuteChanged();
+        }
+
+        if (password is not null && RememberPassword && !result.DryRun && services.Passwords is { } passwords
+            && BackupStore.LoadDetails(PcFolder(drive), log)?.Lock is { } made && made.Matches(password))
+        {
+            passwords.Remember(made, password);
+            log.Info("The backup's password is remembered on this PC.");
         }
 
         if (!result.DryRun && environment.DataFolder is { } data && result.BackupFolder.Length > 0)

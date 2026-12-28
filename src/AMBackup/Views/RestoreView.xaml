@@ -87,6 +87,13 @@
                             </StackPanel>
                         </RadioButton>
                         <TextBlock Text="{Binding ChosenText}" Style="{StaticResource BodyText}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite" />
+                        <StackPanel Margin="0,14,0,0" Visibility="{Binding NeedsPassword, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding LockedNote}" Style="{StaticResource BodyText}" />
+                            <PasswordBox x:Name="RestorePassword" Style="{StaticResource AppPasswordBox}" Margin="0,8,0,0" PasswordChanged="RestorePassword_PasswordChanged"
+                                         AutomationProperties.Name="Password for this backup" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding PasswordMessage}" Style="{StaticResource BodyText}" Foreground="{StaticResource StatusAttentionBrush}" Margin="0,8,0,0"
+                                   Visibility="{Binding HasPasswordMessage, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
                         <Button Content="Get them back" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0"
                                 Command="{Binding StartCommand}" />
                     </StackPanel>

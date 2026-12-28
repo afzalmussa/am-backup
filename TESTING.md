@@ -77,3 +77,16 @@ Needs Pro (a real key, or a Debug build with `AMBACKUP_DEV_PRO=1`).
 8. **Opening during a run.** Open AM Backup while it's backing up by itself: it says it's backing up and to try again in a few minutes.
 9. **On battery.** On a laptop, unplug the charger: it still runs.
 10. **Switch off.** Click **Switch off**. The task is gone from Task Scheduler.
+
+## Version 0.7 (phase 6b): Network folder and password
+
+Needs Pro.
+
+1. **Network folder.** In File Explorer, open a shared folder on a NAS or another PC and tick Remember my credentials. In AM Backup, type its address under "Back up to a network folder" and click **Add**. It's chosen in the list as "Backups on NAS". Back up: the files are in `\\NAS\Backups\AM Backup\<PC> (<you>)\Latest`.
+2. **Wrong address.** Type `C:\Users`: it says that isn't a network folder. Type a NAS that's switched off: it says it can't reach it, within a few seconds.
+3. **Network folder by itself.** With backing up by itself on, the network folder is backed up when due, the same as a USB drive.
+4. **Lock a new backup.** On a drive with no backup of this PC, tick **Lock this backup with a password**, type a password twice, and back up. It asks you to write it down first. Each file on the drive is now `name.zip`.
+5. **Open with 7-Zip.** On any PC with 7-Zip, open one of those zips and type the password: the file opens. A wrong password doesn't.
+6. **Get files back.** On another PC, open AM Backup from the drive, choose the backup, tick files and type the password. Wrong password: it says so and nothing is copied. Right password: the files come back.
+7. **Remembered.** On the first PC, the next backup doesn't ask for the password, and backing up by itself carries on with the locked backup.
+8. **Big file.** Back up a file over 4 GB to a locked backup, then get it back. It matches.

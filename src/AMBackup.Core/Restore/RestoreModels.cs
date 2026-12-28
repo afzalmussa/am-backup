@@ -38,13 +38,17 @@ public sealed record RestoreRequest(
     RestoreDestination Destination,
     IReadOnlyList<SourceFolder> ThisPcFolders,
     string DesktopPath,
-    DateTimeOffset When);
+    DateTimeOffset When,
+    string? Password = null);
 
 public enum RestoreOutcome
 {
     Done,
     DoneWithProblems,
     Stopped,
+
+    /// <summary>The backup is locked and the password was missing or wrong. Nothing was got back.</summary>
+    PasswordNeeded,
 }
 
 /// <param name="Target">Where it was put.</param>

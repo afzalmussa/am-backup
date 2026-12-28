@@ -120,3 +120,19 @@ Then it backs up the folders that were ticked last time, the same way as **Start
 **Get Pro is on.** The checkout link is in `appsettings.json` now that Pro does something.
 
 **Opening the app during a backup by itself** says so and closes, rather than two copies writing to one drive.
+
+## Phase 6b: Network folder and password
+
+**Network folder (Pro).** Typed as `\\NAS\Backups` or a network drive letter; a folder on this PC is turned away. Before it's added, the app checks it can be reached and writes and deletes a small file there. Windows keeps the share's sign-in (the person ticks Remember my credentials in File Explorer), so AM Backup never handles that password. A folder that doesn't answer within 5 seconds is left out of the list rather than holding up the screen. Backing up by itself includes it like any other drive. It isn't offered without Pro.
+
+**Password (Pro): one zip per file.** Each file goes into a zip of its own, `letter.txt.zip`, locked with AES-256 in the WinZip AE-2 form (PBKDF2-SHA1, 1000 rounds, as the format sets, with an HMAC-SHA1 code on every file). Zip64 sizes are always used, so files over 4 GB work. This keeps the backup a normal folder, keeps "only copy what changed" and older versions working file by file, and means 7-Zip opens any file with the password, so a locked backup never depends on AM Backup. Checked here against 7-Zip on Linux (including a 4.4 GB file and a password with £ and accents) and on every Windows build. File and folder names aren't hidden; the screen and the read-me say so.
+
+**Checking a copy in a locked backup** means unlocking it again from the drive and comparing its fingerprint with the original's, the same as an unlocked one.
+
+**The password itself** is never stored on the drive. The details file holds a PBKDF2-SHA256 fingerprint (200,000 rounds) so the app can tell a wrong password before using it. If the person ticks Remember the password on this PC (on by default, and needed for backing up by itself), it's kept in `passwords.dat` encrypted with Windows' Data Protection for this Windows account only. It's never logged.
+
+**Only a new backup can be locked.** Locking an existing one would mean copying every file again, and there's no "change password", for the same reason. To change, start a new backup on another drive. The question before the first locked backup says so, and to write the password down.
+
+**Getting files back from a locked backup** asks for the password unless this PC remembers it. It's free, like all getting back. A backup made with Pro stays usable by hand if Pro ends.
+
+**Free or Pro.** Locking is offered only with Pro. Version 0.7.0, because 6a was 0.6.0.

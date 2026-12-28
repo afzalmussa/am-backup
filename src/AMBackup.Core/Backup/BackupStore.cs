@@ -32,8 +32,8 @@ public static class BackupStore
     /// made, such as "...\Older versions\2026-12-27 1530\Desktop\letter.txt". So each dated folder holds the
     /// files as they were backed up then.
     /// </summary>
-    public static string OlderVersionPath(string pcFolder, DateTimeOffset backedUp, string folderName, string relativePath) =>
-        Path.Combine(OlderVersionsFolder(pcFolder), VersionFolderName(backedUp), folderName, relativePath);
+    public static string OlderVersionPath(string pcFolder, DateTimeOffset backedUp, string folderName, string relativePath, bool locked = false) =>
+        Path.Combine(OlderVersionsFolder(pcFolder), VersionFolderName(backedUp), folderName, relativePath) + (locked ? AMBackup.Core.Locking.AesZip.Extension : "");
 
     public static string VersionFolderName(DateTimeOffset backedUp) =>
         backedUp.ToString("yyyy-MM-dd HHmm", System.Globalization.CultureInfo.InvariantCulture);
@@ -41,8 +41,9 @@ public static class BackupStore
     public static string DetailsPath(string pcFolder) => Path.Combine(pcFolder, BackupDetails.FileName);
 
     /// <summary>Where a file's newest copy goes, such as "...\Latest\Desktop\Holiday\beach.jpg".</summary>
-    public static string LatestPath(string pcFolder, string folderName, string relativePath) =>
-        Path.Combine(LatestFolder(pcFolder), folderName, relativePath);
+    /// <param name="locked">In a backup locked with a password, each file is a zip with ".zip" added to its name.</param>
+    public static string LatestPath(string pcFolder, string folderName, string relativePath, bool locked = false) =>
+        Path.Combine(LatestFolder(pcFolder), folderName, relativePath) + (locked ? AMBackup.Core.Locking.AesZip.Extension : "");
 
     /// <summary>The details of the backup in this folder, or null if there isn't one yet or it can't be read.</summary>
     public static BackupDetails? LoadDetails(string pcFolder, IAppLog log)

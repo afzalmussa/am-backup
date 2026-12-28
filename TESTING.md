@@ -90,3 +90,11 @@ Needs Pro.
 6. **Get files back.** On another PC, open AM Backup from the drive, choose the backup, tick files and type the password. Wrong password: it says so and nothing is copied. Right password: the files come back.
 7. **Remembered.** On the first PC, the next backup doesn't ask for the password, and backing up by itself carries on with the locked backup.
 8. **Big file.** Back up a file over 4 GB to a locked backup, then get it back. It matches.
+
+## Version 1.0 (phase 7): Release
+
+The release itself is checked in [docs/releasing.md](docs/releasing.md). Before the first one, do the real-PC checks listed at the top of that page, then:
+
+1. **The release download.** After publishing, download `AMBackup.exe` with the README's link and check `Get-FileHash AMBackup.exe` matches `AMBackup.exe.sha256`.
+2. **Version.** The bottom of the window says Version 1.0.0.
+3. **The copy on the drive.** After a backup, `AM Backup\AMBackup.exe` on the drive opens, and Get files back works from it.

@@ -136,3 +136,7 @@ Then it backs up the folders that were ticked last time, the same way as **Start
 **Getting files back from a locked backup** asks for the password unless this PC remembers it. It's free, like all getting back. A backup made with Pro stays usable by hand if Pro ends.
 
 **Free or Pro.** Locking is offered only with Pro. Version 0.7.0, because 6a was 0.6.0.
+
+## Phase 7: Release
+
+The release workflow is AM New PC's: pushing a `v*` tag, or publishing a release on the Releases page, tests, builds the single `AMBackup.exe`, writes `AMBackup.exe.sha256` and attaches both. The file name never changes, so the README's "latest download" link always works. Afzal publishes; the steps and the real-PC checks to do first are in [releasing.md](releasing.md), and the notes to paste are in [release-notes.md](release-notes.md).

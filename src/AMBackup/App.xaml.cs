@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using AMBackup.Core.Automatic;
 using AMBackup.Core.Backup;
 using AMBackup.Core.Configuration;
 using AMBackup.Core.Extras;
@@ -10,6 +11,7 @@ using AMBackup.ViewModels;
 using AMBackup.Views;
 using AMBackup.Core.Licensing;
 using AMBackup.Windows.Licensing;
+using AMBackup.Windows.Automatic;
 using AMBackup.Windows.Backup;
 using AMBackup.Windows.Extras;
 using AMBackup.Windows.Platform;
@@ -21,6 +23,9 @@ public partial class App : Application
     // Two copies backing up to the same drive at once would get in each other's way, so only one is allowed.
     // "Local" keeps it per signed-in account.
     private const string SingleInstanceName = @"Local\AMSoftware.Backup.SingleInstance";
+
+    // Held only while backing up by itself, so opening the window then can say so.
+    private const string AutomaticRunName = @"Local\AMSoftware.Backup.Automatic";
 
     private Mutex? _singleInstance;
     private IAppLog? _log;
@@ -37,8 +42,38 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         _singleInstance = new Mutex(initiallyOwned: true, SingleInstanceName, out var isFirstInstance);
+        if (options.Automatic)
+        {
+            // Started by the task to back up by itself. If the window is open, the person is using it, so leave it be.
+            if (!isFirstInstance)
+            {
+                _singleInstance.Dispose();
+                _singleInstance = null;
+                Shutdown();
+                return;
+            }
+
+            _ = RunAutomaticAsync(options);
+            return;
+        }
+
         if (!isFirstInstance)
         {
+            var automaticRunning = Mutex.TryOpenExisting(AutomaticRunName, out var running);
+            running?.Dispose();
+            if (automaticRunning)
+            {
+                _log.Info("AM Backup was opened while it was backing up by itself.");
+                MessageWindow.Show(
+                    null,
+                    "AM Backup is backing up",
+                    "AM Backup is backing up by itself right now. Try opening it again in a few minutes.");
+                _singleInstance.Dispose();
+                _singleInstance = null;
+                Shutdown();
+                return;
+            }
+
             _log.Info("A second copy was started while AM Backup was already open. Closing the second copy.");
             MessageWindow.Show(
                 null,
@@ -60,17 +95,14 @@ public partial class App : Application
         var shell = new WindowsShell(_log);
         var dialogs = new DialogService();
 
-        // Checking a licence sends only the key, AM Software's Polar organisation id and a random
-        // id for this PC's activation. Nothing about the PC or its files.
         var settings = AppSettings.LoadEmbedded();
-        var polar = settings.Polar ?? new PolarSettings();
-        var licence = new LicenceManager(
-            new PolarLicenceService(PolarLicenceService.CreateHttpClient(polar), polar),
-            new DpapiLicenceStore(AppPaths.Licence),
-            _log,
-            DeveloperMode.IsOn());
+        var licence = CreateLicence(settings);
         _log.Info($"Licence: {licence.Current.State}.");
         dialogs.Licence = new LicenceViewModel(licence, dialogs, shell, settings);
+
+        // Backing up by itself (Pro): a Task Scheduler task for this account only. Keeps its copy of the app up to date.
+        var scheduler = new WindowsAutoBackupScheduler(_log, AppPaths.DataRoot, Environment.UserName, Environment.ProcessPath);
+        _ = Task.Run(scheduler.KeepAppUpToDate);
 
         // Everything here only reads from this PC. The backup writer only writes to the chosen drive.
         var backup = new BackupViewModel(
@@ -79,7 +111,9 @@ public partial class App : Application
                 new FolderScanner(_log),
                 new WindowsDriveList(_log),
                 new BackupWriter(_log, options.DryRun),
-                new ExtrasFinder(new WindowsExtraLocations(_log), new FolderScanner(_log), _log, AppPaths.Bookmarks)),
+                new ExtrasFinder(new WindowsExtraLocations(_log), new FolderScanner(_log), _log, AppPaths.Bookmarks),
+                scheduler,
+                new LicenceProAccess(licence, settings, shell, _log)),
             new BackupEnvironment(Environment.MachineName, Environment.UserName, Environment.ProcessPath, TimeProvider.System, AppPaths.DataRoot),
             dialogs,
             shell,
@@ -96,6 +130,7 @@ public partial class App : Application
 
         var viewModel = new MainViewModel(_log, shell, options, backup, restore, licence, dialogs, settings);
         viewModel.FollowLicence();
+        backup.FollowPro();
         var window = new MainWindow { DataContext = viewModel };
         MainWindow = window;
         window.Closing += (_, args) =>
@@ -144,6 +179,49 @@ public partial class App : Application
             }
         };
         window.Show();
+    }
+
+    private LicenceManager CreateLicence(AppSettings settings)
+    {
+        // Checking a licence sends only the key, AM Software's Polar organisation id and a random
+        // id for this PC's activation. Nothing about the PC or its files.
+        var polar = settings.Polar ?? new PolarSettings();
+        return new LicenceManager(
+            new PolarLicenceService(PolarLicenceService.CreateHttpClient(polar), polar),
+            new DpapiLicenceStore(AppPaths.Licence),
+            _log!,
+            DeveloperMode.IsOn());
+    }
+
+    /// <summary>Backs up by itself with no window, then closes. Anything the person needs to know is left for the Back up screen.</summary>
+    private async Task RunAutomaticAsync(AppOptions options)
+    {
+        var log = _log!;
+        using var running = new Mutex(initiallyOwned: true, AutomaticRunName, out _);
+        try
+        {
+            var licence = CreateLicence(AppSettings.LoadEmbedded());
+            await licence.CheckIfDueAsync();
+            var runner = new AutoBackupRunner(
+                new AutoBackupServices(
+                    new WindowsFolderSource(log),
+                    new FolderScanner(log),
+                    new WindowsDriveList(log),
+                    new BackupWriter(log, options.DryRun),
+                    new ExtrasFinder(new WindowsExtraLocations(log), new FolderScanner(log), log, AppPaths.Bookmarks)),
+                log, AppPaths.DataRoot, Environment.MachineName, Environment.UserName, Environment.ProcessPath);
+            using var stayAwake = new WindowsShell(log).StayAwake();
+            await Task.Run(() => runner.RunAsync(licence.Current.IsPro, DateTimeOffset.Now, CancellationToken.None));
+        }
+        catch (Exception ex)
+        {
+            log.Error("The automatic backup failed unexpectedly.", ex);
+        }
+        finally
+        {
+            running.ReleaseMutex();
+            Shutdown();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

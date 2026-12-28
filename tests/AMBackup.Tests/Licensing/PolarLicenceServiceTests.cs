@@ -355,10 +355,12 @@ public class PolarLicenceServiceTests
     }
 
     [Fact]
-    public void Get_Pro_stays_hidden_until_a_Pro_feature_works()
+    public void Get_Pro_opens_AM_Backup_Pros_checkout()
     {
-        // Version 0.5 has the licence but nothing Pro yet, so nobody can buy it early.
-        Assert.False(AppSettings.LoadEmbedded().HasCheckoutUrl);
+        var settings = AppSettings.LoadEmbedded();
+
+        Assert.Equal("https://buy.polar.sh/polar_cl_BF0rEQA28Bc6jDjJ55g4Uxb8b8Abn9qNACCod1Wy70w", settings.CheckoutUrl);
+        Assert.True(settings.HasCheckoutUrl);
     }
 
     [Fact]

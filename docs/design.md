@@ -98,3 +98,25 @@ The licence code is AM New PC's, which is already in use: Polar's licence key AP
 **Get Pro is still hidden.** `checkoutUrl` stays empty until phase 6, when Pro does something, so nobody can buy it early. **Enter licence key** is shown so a key can be tested.
 
 Developer mode (`AMBACKUP_DEV_PRO=1`, Debug builds only) switches Pro on without a key for testing.
+
+## Phase 6a: Pro switched on
+
+**Older versions are Pro.** A Pro backup, by hand or by itself, sets `KeepOlderVersions`, so the old copy of a changed file moves to `Older versions`. Free still replaces it. Getting older versions back stays free, so a backup made with Pro is never locked if the licence ends.
+
+**Backing up by itself.** A Task Scheduler task for this Windows account (`AM Backup (<user>)`), added with `schtasks /Create /XML`, with no administrator permission. It runs only while the person is signed in, every 15 minutes, also on battery, and starts late if the PC was asleep. Each start the app, with `--automatic` and no window, checks:
+
+- Pro is on, and backing up by itself is switched on in the settings.
+- A drive that already holds this PC's backup is plugged in. It never starts a first backup on a drive, so a friend's USB stick is never filled.
+- The last backup that finished on that drive is over 20 hours old (once a day) or 55 minutes (every hour).
+
+Then it backs up the folders that were ticked last time, the same way as **Start backup**. A logon trigger was left out because Windows only lets administrators add those. "When the drive is plugged in" is met by the 15 minute check rather than a device event, because Windows' device event log is off by default.
+
+**It never clears older copies by itself.** A full drive leaves a note on the Back up screen instead, which a good backup clears.
+
+**The task runs a copy of the app** in `%LocalAppData%\AMSoftware\Backup\app`, so it keeps working if the download is moved or deleted. Each time the app opens, the copy is brought up to date.
+
+**Second drive.** Every plugged-in drive holding this PC's backup is backed up by itself. Free can still back up to any drive by hand: stopping that would only get in people's way.
+
+**Get Pro is on.** The checkout link is in `appsettings.json` now that Pro does something.
+
+**Opening the app during a backup by itself** says so and closes, rather than two copies writing to one drive.

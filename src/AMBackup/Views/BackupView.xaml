@@ -35,6 +35,13 @@
                 </StackPanel>
             </Border>
 
+            <!-- What the last backup by itself couldn't do, such as a full drive. -->
+            <Border Background="{StaticResource WarningBackgroundBrush}" BorderBrush="{StaticResource WarningBorderBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="20,12" Margin="0,-12,0,24"
+                    Visibility="{Binding HasAutoNote, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding AutoNoteText}" Style="{StaticResource BodyText}" />
+            </Border>
+
             <TextBlock Text="Back up your files" Style="{StaticResource HeadingText}" />
             <TextBlock Style="{StaticResource BodyText}" Margin="0,10,0,20"
                        Text="This keeps a copy of your files on a USB drive or external hard drive. The first backup copies everything. After that, only new and changed files are copied. Nothing on this PC is changed or deleted." />
@@ -125,6 +132,32 @@
                         </Border>
                         <Button Content="Start backup" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0"
                                 Command="{Binding StartCommand}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Pro: backing up by itself. -->
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Back up by itself (Pro)" Style="{StaticResource SubheadingText}" />
+                        <StackPanel Visibility="{Binding ShowsProOffer, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Style="{StaticResource BodyText}" Margin="0,8,0,0"
+                                       Text="With AM Backup Pro, your backup keeps itself up to date. It backs up when your backup drive is plugged in, and keeps older versions of your files so you can go back to an earlier date." />
+                            <Button Content="Get Pro" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0"
+                                    Command="{Binding GetProCommand}" Visibility="{Binding CanGetPro, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding CanUseAutomatic, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding AutomaticText}" Style="{StaticResource BodyText}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <RadioButton Content="Once a day" Style="{StaticResource ChoiceRadio}" GroupName="Often" Margin="0,0,16,0"
+                                             IsChecked="{Binding IsHourly, Converter={StaticResource InverseBool}}" />
+                                <RadioButton Content="Every hour while the drive is plugged in" Style="{StaticResource ChoiceRadio}" GroupName="Often"
+                                             IsChecked="{Binding IsHourly}" />
+                            </StackPanel>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Switch on" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Command="{Binding TurnOnAutomaticCommand}" />
+                                <Button Content="Switch off" Style="{StaticResource SecondaryButton}" Command="{Binding TurnOffAutomaticCommand}" />
+                            </WrapPanel>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

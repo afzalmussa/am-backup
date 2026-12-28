@@ -62,3 +62,18 @@ Needs a real AM Backup Pro key from Polar.
 3. Close and open the app: still **Pro**.
 4. Try a key from AM New PC or AM Update. It says it's for a different product.
 5. Click **Remove this PC**. It goes back to **Free version** and Polar shows the activation gone.
+
+## Version 0.6 (phase 6a): Pro switched on
+
+Needs Pro (a real key, or a Debug build with `AMBACKUP_DEV_PRO=1`).
+
+1. **Get Pro.** On the free version, **Get Pro** at the top and in the "Back up by itself" box opens the AM Backup Pro checkout page.
+2. **Older versions.** With Pro, back up, change a file, back up again. The old copy is in `Older versions\<date>\Desktop\...` and **Get files back** lists the earlier date.
+3. **Switch on.** Click **Switch on** under "Back up by itself". Task Scheduler (open it from Start) shows `AM Backup (<you>)` in the Task Scheduler Library, running every 15 minutes, with "Run only when user is logged on". No administrator prompt appeared.
+4. **It backs up by itself.** Choose **Every hour**, change a file, unplug and plug in the drive, and wait up to 15 minutes. The log shows "Automatic backup ... started", no window opened, and the status box says backed up today.
+5. **After a restart.** Restart the PC, sign in, plug in the drive, and wait. It backs up again once due.
+6. **Not a new drive.** Plug in a USB stick with no AM Backup folder. Nothing is written to it.
+7. **Full drive.** With a nearly full drive, the next time you open AM Backup an amber box says the automatic backup didn't run and why.
+8. **Opening during a run.** Open AM Backup while it's backing up by itself: it says it's backing up and to try again in a few minutes.
+9. **On battery.** On a laptop, unplug the charger: it still runs.
+10. **Switch off.** Click **Switch off**. The task is gone from Task Scheduler.

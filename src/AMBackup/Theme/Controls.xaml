@@ -1,11 +1,13 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:converters="clr-namespace:AMBackup.Converters">
 
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/AMBackup;component/Theme/Colors.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <converters:InverseBoolConverter x:Key="InverseBool" />
 
     <!-- Windows don't pick up implicit styles, so every window sets Style="{StaticResource AppWindowStyle}". -->
     <Style x:Key="AppWindowStyle" TargetType="Window">

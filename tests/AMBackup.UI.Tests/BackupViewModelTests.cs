@@ -1,4 +1,5 @@
 using AMBackup.Core.Backup;
+using AMBackup.Core.Automatic;
 using AMBackup.Core.Status;
 using AMBackup.ViewModels;
 
@@ -283,5 +284,93 @@ public class BackupViewModelTests
         model.ClearOlderVersionsCommand.Execute(null);
         Assert.False(File.Exists(versionFile));
         Assert.Empty(BackupStore.LoadDetails(pc, new MemoryLog())!.OlderVersions!);
+    }
+    [Fact]
+    public async Task Free_backups_replace_changed_files_and_Pro_backups_keep_the_older_version()
+    {
+        var (free, freeDrives, freeWriter, _, _) = Samples.Backup(pro: new FakePro(false));
+        freeDrives.Drives.Add(Samples.Usb());
+        await free.LoadAsync();
+        await free.StartCommand.ExecuteAsync(null);
+        Assert.False(freeWriter.Request!.KeepOlderVersions);
+
+        var (pro, proDrives, proWriter, _, _) = Samples.Backup(pro: new FakePro(true));
+        proDrives.Drives.Add(Samples.Usb());
+        await pro.LoadAsync();
+        await pro.StartCommand.ExecuteAsync(null);
+        Assert.True(proWriter.Request!.KeepOlderVersions);
+    }
+
+    [Fact]
+    public async Task Backing_up_by_itself_is_offered_with_Pro_and_switched_on_only_when_asked()
+    {
+        using var temp = new TempFolder();
+        var scheduler = new FakeScheduler();
+        var pro = new FakePro(false);
+        var (model, drives, _, _, _) = Samples.Backup(dataFolder: temp.Path, scheduler: scheduler, pro: pro);
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+        model.FollowPro();
+
+        Assert.True(model.ShowsProOffer);
+        Assert.False(model.CanUseAutomatic);
+        Assert.False(model.TurnOnAutomaticCommand.CanExecute(null));
+        model.GetProCommand.Execute(null);
+        Assert.Equal(1, pro.CheckoutsOpened);
+
+        pro.Switch(true);
+        Assert.True(model.CanUseAutomatic);
+        Assert.False(model.AutomaticIsOn);
+        Assert.False(scheduler.On);
+
+        model.Folders.Single(f => f.Name == "Pictures").IsChecked = false;
+        model.IsHourly = true;
+        model.TurnOnAutomaticCommand.Execute(null);
+
+        Assert.True(scheduler.On);
+        Assert.True(model.AutomaticIsOn);
+        var saved = AutoBackupSettings.Load(temp.Path, new MemoryLog());
+        Assert.True(saved.Automatic);
+        Assert.Equal(AutoBackupFrequency.Hourly, saved.Frequency);
+        Assert.Equal(["Pictures"], saved.Unticked);
+
+        model.TurnOffAutomaticCommand.Execute(null);
+        Assert.False(scheduler.On);
+        Assert.False(AutoBackupSettings.Load(temp.Path, new MemoryLog()).Automatic);
+    }
+
+    [Fact]
+    public async Task Says_so_when_the_task_could_not_be_added()
+    {
+        using var temp = new TempFolder();
+        var (model, drives, _, dialogs, _) = Samples.Backup(dataFolder: temp.Path, scheduler: new FakeScheduler { Works = false }, pro: new FakePro(true));
+        drives.Drives.Add(Samples.Usb());
+        await model.LoadAsync();
+        model.FollowPro();
+
+        model.TurnOnAutomaticCommand.Execute(null);
+
+        Assert.False(model.AutomaticIsOn);
+        Assert.Equal(AutoText.CouldNotTurnOn, Assert.Single(dialogs.Messages));
+    }
+
+    [Fact]
+    public async Task Remembers_unticked_folders_and_shows_what_a_backup_by_itself_could_not_do()
+    {
+        using var temp = new TempFolder();
+        new AutoBackupSettings { Unticked = ["Pictures"] }.Save(temp.Path, new MemoryLog());
+        new AutoRunNote(DateTimeOffset.Now, "The automatic backup to SANDISK didn't run because the drive needs 2 GB more free space.").Save(temp.Path, new MemoryLog());
+        var (model, drives, _, _, _) = Samples.Backup(dataFolder: temp.Path);
+        drives.Drives.Add(Samples.Usb());
+
+        await model.LoadAsync();
+
+        Assert.False(model.Folders.Single(f => f.Name == "Pictures").IsChecked);
+        Assert.True(model.Folders.Single(f => f.Name == "Desktop").IsChecked);
+        Assert.True(model.HasAutoNote);
+        Assert.StartsWith("Today at", model.AutoNoteText, StringComparison.Ordinal);
+
+        await model.StartCommand.ExecuteAsync(null);
+        Assert.False(model.HasAutoNote);
     }
 }

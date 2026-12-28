@@ -8,6 +8,8 @@ using AMBackup.Core.Restore;
 using AMBackup.Services;
 using AMBackup.ViewModels;
 using AMBackup.Views;
+using AMBackup.Core.Licensing;
+using AMBackup.Windows.Licensing;
 using AMBackup.Windows.Backup;
 using AMBackup.Windows.Extras;
 using AMBackup.Windows.Platform;
@@ -58,6 +60,18 @@ public partial class App : Application
         var shell = new WindowsShell(_log);
         var dialogs = new DialogService();
 
+        // Checking a licence sends only the key, AM Software's Polar organisation id and a random
+        // id for this PC's activation. Nothing about the PC or its files.
+        var settings = AppSettings.LoadEmbedded();
+        var polar = settings.Polar ?? new PolarSettings();
+        var licence = new LicenceManager(
+            new PolarLicenceService(PolarLicenceService.CreateHttpClient(polar), polar),
+            new DpapiLicenceStore(AppPaths.Licence),
+            _log,
+            DeveloperMode.IsOn());
+        _log.Info($"Licence: {licence.Current.State}.");
+        dialogs.Licence = new LicenceViewModel(licence, dialogs, shell, settings);
+
         // Everything here only reads from this PC. The backup writer only writes to the chosen drive.
         var backup = new BackupViewModel(
             new BackupServices(
@@ -80,7 +94,8 @@ public partial class App : Application
             shell,
             _log);
 
-        var viewModel = new MainViewModel(_log, shell, options, backup, restore);
+        var viewModel = new MainViewModel(_log, shell, options, backup, restore, licence, dialogs, settings);
+        viewModel.FollowLicence();
         var window = new MainWindow { DataContext = viewModel };
         MainWindow = window;
         window.Closing += (_, args) =>
@@ -117,6 +132,8 @@ public partial class App : Application
         };
         window.ContentRendered += async (_, _) =>
         {
+            _ = viewModel.CheckLicenceInBackground();
+
             try
             {
                 await backup.LoadAsync();

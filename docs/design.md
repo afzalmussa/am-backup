@@ -90,3 +90,11 @@ These are built into the code, not just the screens.
 **Getting extras back.** Email files, game saves and bookmarks have no single folder to go back to, so they always go in a `Restored files <date>` folder on the Desktop, and the result says so.
 
 **Full drive.** When the drive hasn't room and clearing the oldest older copies (by when they were replaced) would make enough, the screen offers it. Nothing is deleted until the person says yes in the question box, whose default is **Not now**. Only files inside `Older versions` are ever deleted, whatever the details file says, and the newest copy of every file always stays.
+
+## Phase 5: Pro licence
+
+The licence code is AM New PC's, which is already in use: Polar's licence key API, the key kept on the PC with Windows' own protection for the signed-in person (DPAPI), checked online every 7 days, and Pro keeps working for 30 days without an answer. **Remove this PC** gives an activation back. Keys for other AM Software apps are turned away, because the app checks the key belongs to AM Backup Pro's benefit.
+
+**Get Pro is still hidden.** `checkoutUrl` stays empty until phase 6, when Pro does something, so nobody can buy it early. **Enter licence key** is shown so a key can be tested.
+
+Developer mode (`AMBACKUP_DEV_PRO=1`, Debug builds only) switches Pro on without a key for testing.

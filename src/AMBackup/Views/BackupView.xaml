@@ -5,11 +5,43 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:AMBackup.ViewModels"
              xmlns:backup="clr-namespace:AMBackup.Core.Backup;assembly=AMBackup.Core"
+             xmlns:status="clr-namespace:AMBackup.Core.Status;assembly=AMBackup.Core"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:BackupViewModel}">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="32,28" Focusable="False">
         <StackPanel MaxWidth="860" HorizontalAlignment="Left">
+            <!-- How up to date the backup is: green, amber or red. -->
+            <Border CornerRadius="8" Padding="20,16" Margin="0,0,0,24" BorderThickness="1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{StaticResource StatusProblemBackgroundBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource StatusProblemBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding StatusLevel}" Value="{x:Static status:StatusLevel.Good}">
+                                <Setter Property="Background" Value="{StaticResource StatusGoodBackgroundBrush}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource StatusGoodBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StatusLevel}" Value="{x:Static status:StatusLevel.DueSoon}">
+                                <Setter Property="Background" Value="{StaticResource StatusAttentionBackgroundBrush}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource StatusAttentionBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="{Binding StatusHeading}" Style="{StaticResource SubheadingText}" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Text="{Binding StatusDetail}" Style="{StaticResource BodyText}" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- What the last backup by itself couldn't do, such as a full drive. -->
+            <Border Background="{StaticResource WarningBackgroundBrush}" BorderBrush="{StaticResource WarningBorderBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="20,12" Margin="0,-12,0,24"
+                    Visibility="{Binding HasAutoNote, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding AutoNoteText}" Style="{StaticResource BodyText}" />
+            </Border>
+
             <TextBlock Text="Back up your files" Style="{StaticResource HeadingText}" />
             <TextBlock Style="{StaticResource BodyText}" Margin="0,10,0,20"
                        Text="This keeps a copy of your files on a USB drive or external hard drive. The first backup copies everything. After that, only new and changed files are copied. Nothing on this PC is changed or deleted." />
@@ -69,8 +101,28 @@
                         </Border>
                         <TextBlock Text="{Binding LastBackupText}" Style="{StaticResource BodyText}" Margin="0,0,0,12"
                                    Visibility="{Binding HasLastBackupText, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
-                        <Button Content="Look again" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"
-                                Command="{Binding RefreshDrivesCommand}" />
+                        <WrapPanel>
+                            <Button Content="Look again" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0"
+                                    Command="{Binding RefreshDrivesCommand}" />
+                            <Button Content="Take this network folder off the list" Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding ForgetNetworkFolderCommand}"
+                                    Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
+                        </WrapPanel>
+
+                        <!-- Pro: a shared folder on another computer or a NAS. -->
+                        <StackPanel Margin="0,20,0,0" Visibility="{Binding CanUseNetwork, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Back up to a network folder (Pro)" FontWeight="SemiBold" Style="{StaticResource BodyText}" />
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,8"
+                                       Text="Type the address of a shared folder on another computer or a NAS, such as \\NAS\Backups. Open it in File Explorer first and tick Remember my credentials if it asks for a password, so AM Backup can reach it too." />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Add" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0"
+                                        Command="{Binding AddNetworkFolderCommand}" />
+                                <TextBox Style="{StaticResource AppTextBox}" Text="{Binding NetworkPath, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="Network folder address" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding NetworkMessage}" Style="{StaticResource BodyText}" Foreground="{StaticResource StatusAttentionBrush}" Margin="0,8,0,0"
+                                       Visibility="{Binding HasNetworkMessage, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
@@ -90,8 +142,70 @@
                                 </Style>
                             </TextBlock.Resources>
                         </TextBlock>
+                        <Border Background="{StaticResource SubtleHoverBrush}" CornerRadius="6" Padding="16,12" Margin="0,12,0,0"
+                                Visibility="{Binding CanOfferClear, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding ClearOfferText}" Style="{StaticResource BodyText}" />
+                                <Button Content="Clear the oldest older copies" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                        Command="{Binding ClearOlderVersionsCommand}" />
+                            </StackPanel>
+                        </Border>
+                        <!-- Pro: lock a new backup with a password, or type the password of one that's locked. -->
+                        <StackPanel Margin="0,14,0,0" Visibility="{Binding CanOfferLock, Converter={StaticResource BoolToVisibility}}">
+                            <CheckBox Style="{StaticResource ChoiceCheckBox}" IsChecked="{Binding LockNewBackup}" AutomationProperties.Name="{Binding LockOffer}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding LockOffer}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource MutedText}" FontSize="15" TextWrapping="Wrap"
+                                               Text="Each file is kept in a zip file locked with the password, so someone who finds the drive can't open your files. File and folder names can still be seen. If the password is forgotten, the files can't be got back by anyone, AM Software included." />
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                        <TextBlock Text="{Binding LockedNote}" Style="{StaticResource BodyText}" Margin="0,14,0,0"
+                                   Visibility="{Binding NeedsPassword, Converter={StaticResource BoolToVisibility}}" />
+                        <StackPanel Margin="0,10,0,0" Visibility="{Binding ShowsPasswordBoxes, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Password" Style="{StaticResource BodyText}" />
+                            <PasswordBox x:Name="BackupPassword" Style="{StaticResource AppPasswordBox}" Margin="0,4,0,0"
+                                         PasswordChanged="BackupPassword_PasswordChanged" AutomationProperties.Name="Password" />
+                            <StackPanel Visibility="{Binding ShowsRepeatBox, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="Type it again" Style="{StaticResource BodyText}" Margin="0,10,0,0" />
+                                <PasswordBox x:Name="BackupPasswordAgain" Style="{StaticResource AppPasswordBox}" Margin="0,4,0,0"
+                                             PasswordChanged="BackupPasswordAgain_PasswordChanged" AutomationProperties.Name="Type the password again" />
+                            </StackPanel>
+                            <CheckBox Style="{StaticResource ChoiceCheckBox}" IsChecked="{Binding RememberPassword}" Margin="0,12,0,0"
+                                      AutomationProperties.Name="Remember the password on this PC">
+                                <TextBlock TextWrapping="Wrap" Text="Remember the password on this PC, so it isn't asked for each time and backups by themselves can run" />
+                            </CheckBox>
+                        </StackPanel>
+                        <TextBlock Text="{Binding PasswordMessage}" Style="{StaticResource BodyText}" Foreground="{StaticResource StatusAttentionBrush}" Margin="0,8,0,0"
+                                   Visibility="{Binding HasPasswordMessage, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
                         <Button Content="Start backup" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0"
                                 Command="{Binding StartCommand}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Pro: backing up by itself. -->
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Back up by itself (Pro)" Style="{StaticResource SubheadingText}" />
+                        <StackPanel Visibility="{Binding ShowsProOffer, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Style="{StaticResource BodyText}" Margin="0,8,0,0"
+                                       Text="With AM Backup Pro, your backup keeps itself up to date. It backs up when your backup drive is plugged in, and keeps older versions of your files so you can go back to an earlier date." />
+                            <Button Content="Get Pro" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0"
+                                    Command="{Binding GetProCommand}" Visibility="{Binding CanGetPro, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding CanUseAutomatic, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding AutomaticText}" Style="{StaticResource BodyText}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <RadioButton Content="Once a day" Style="{StaticResource ChoiceRadio}" GroupName="Often" Margin="0,0,16,0"
+                                             IsChecked="{Binding IsHourly, Converter={StaticResource InverseBool}}" />
+                                <RadioButton Content="Every hour while the drive is plugged in" Style="{StaticResource ChoiceRadio}" GroupName="Often"
+                                             IsChecked="{Binding IsHourly}" />
+                            </StackPanel>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Switch on" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Command="{Binding TurnOnAutomaticCommand}" />
+                                <Button Content="Switch off" Style="{StaticResource SecondaryButton}" Command="{Binding TurnOffAutomaticCommand}" />
+                            </WrapPanel>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

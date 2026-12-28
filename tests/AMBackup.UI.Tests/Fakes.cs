@@ -1,6 +1,9 @@
 using AMBackup.Core.Backup;
+using AMBackup.Core.Automatic;
+using AMBackup.Core.Extras;
 using AMBackup.Core.Logging;
 using AMBackup.Core.Platform;
+using AMBackup.Core.Restore;
 using AMBackup.Services;
 using AMBackup.ViewModels;
 
@@ -33,6 +36,9 @@ internal sealed class FakeDialogs : IDialogService
         return Answer;
     }
 
+    public int LicenceShown { get; private set; }
+
+    public void ShowLicence() => LicenceShown++;
 }
 
 internal sealed class FakeShell : IShell
@@ -108,6 +114,61 @@ internal sealed class FakeWriter : IBackupWriter
     }
 }
 
+internal sealed class FakeExtras(params FolderScan[] scans) : IExtrasFinder
+{
+    public IReadOnlyList<FolderScan> Find(IReadOnlyList<SourceFolder> personal, CancellationToken cancellationToken = default) => scans;
+}
+
+internal sealed class FakeScheduler : IAutoBackupScheduler
+{
+    public bool On { get; private set; }
+
+    public bool Works { get; set; } = true;
+
+    public bool TurnOn() => On = Works;
+
+    public bool TurnOff()
+    {
+        On = false;
+        return true;
+    }
+
+    public bool IsOn() => On;
+}
+
+internal sealed class FakePro(bool isPro, bool canGetPro = true) : IProAccess
+{
+    public bool IsPro { get; private set; } = isPro;
+
+    public bool CanGetPro => !IsPro && canGetPro;
+
+    public int CheckoutsOpened { get; private set; }
+
+    public void GetPro() => CheckoutsOpened++;
+
+    public event Action? Changed;
+
+    public void Switch(bool on)
+    {
+        IsPro = on;
+        Changed?.Invoke();
+    }
+}
+
+internal sealed class FakePasswords : AMBackup.Core.Locking.IPasswordStore
+{
+    public Dictionary<string, string> Known { get; } = [];
+
+    public string? Get(AMBackup.Core.Locking.BackupLock backup) => Known.GetValueOrDefault(backup.Salt);
+
+    public void Remember(AMBackup.Core.Locking.BackupLock backup, string password) => Known[backup.Salt] = password;
+}
+
+internal sealed class FakeNetworkSpace : AMBackup.Core.Network.INetworkSpace
+{
+    public (long Free, long Total)? GetSpace(string folder) => null;
+}
+
 internal static class Samples
 {
     public const long GB = 1024L * 1024 * 1024;
@@ -118,7 +179,7 @@ internal static class Samples
 
     public static BackupDrive Usb(long free = 32 * GB, string format = "exFAT", string root = @"E:\") => new(root, "SANDISK", free, 64 * GB, format, true);
 
-    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false)
+    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false, FakeExtras? extras = null, string? dataFolder = null, FakeScheduler? scheduler = null, FakePro? pro = null, FakeNetworkSpace? network = null, FakePasswords? passwords = null)
     {
         var drives = new FakeDrives();
         var writer = new FakeWriter();
@@ -129,13 +190,68 @@ internal static class Samples
                 new FakeFolders(Desktop, Documents, Pictures),
                 new FakeScanner(new() { ["Desktop"] = [1000, 2000], ["Documents"] = [5000], ["Pictures"] = [3 * GB] }),
                 drives,
-                writer),
-            new BackupEnvironment("KITCHEN-PC", "jo", null, TimeProvider.System),
+                writer,
+                extras,
+                scheduler,
+                pro,
+                network,
+                passwords),
+            new BackupEnvironment("KITCHEN-PC", "jo", null, TimeProvider.System, dataFolder),
             dialogs,
             shell,
             new MemoryLog(),
             dryRun);
         return (model, drives, writer, dialogs, shell);
+    }
+}
+
+internal sealed class FakeRestoreWriter : IRestoreWriter
+{
+    public RestoreRequest? Request { get; private set; }
+
+    public Task<RestoreResult> RunAsync(RestoreRequest request, IProgress<RestoreProgress>? progress, CancellationToken cancellationToken)
+    {
+        Request = request;
+        var restored = request.Files.Select(f => new RestoredFile(f, Path.Combine(request.DesktopPath, f.Path))).ToList();
+        return Task.FromResult(new RestoreResult(RestoreOutcome.Done, restored, [], null, false));
+    }
+}
+
+internal static class RestoreSamples
+{
+    /// <summary>A drive in a temp folder holding a backup of KITCHEN-PC with the files given.</summary>
+    public static BackupDrive DriveWithBackup(TempFolder temp, string pcName, params string[] files) => DriveWithBackup(temp, pcName, null, files);
+
+    public static BackupDrive DriveWithBackup(TempFolder temp, string pcName, AMBackup.Core.Locking.BackupLock? locked, params string[] files)
+    {
+        var drive = Samples.Usb(root: temp.Combine("USB") + Path.DirectorySeparatorChar);
+        var pc = BackupStore.PcFolder(drive.Root, pcName, "jo");
+        Directory.CreateDirectory(pc);
+        var when = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        BackupStore.SaveDetails(pc, new BackupDetails
+        {
+            AppVersion = "0.3.0", PcName = pcName, UserName = "jo", FirstBackup = when, LastBackup = when, LastBackupComplete = true,
+            LastCompleteBackup = when,
+            Folders = [new DetailsFolder(FolderKind.Desktop, "Desktop", @"C:\Users\jo\Desktop")],
+            Files = files.Select(f => new DetailsFile("Desktop", f, 10, "aa", when.UtcDateTime, when)).ToList(),
+            Lock = locked,
+        });
+        return drive;
+    }
+
+    public static (RestoreViewModel Model, FakeDrives Drives, FakeRestoreWriter Writer, FakeDialogs Dialogs) Restore(string pcName = "KITCHEN-PC",
+        FakePasswords? passwords = null)
+    {
+        var drives = new FakeDrives();
+        var writer = new FakeRestoreWriter();
+        var dialogs = new FakeDialogs();
+        var model = new RestoreViewModel(
+            new RestoreServices(drives, new FakeFolders(Samples.Desktop), writer, passwords),
+            new RestoreEnvironment(pcName, @"C:\Users\jo\Desktop", TimeProvider.System),
+            dialogs,
+            new FakeShell(),
+            new MemoryLog());
+        return (model, drives, writer, dialogs);
     }
 }
 

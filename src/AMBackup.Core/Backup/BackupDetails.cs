@@ -36,6 +36,14 @@ public sealed record BackupDetails
 
     public required IReadOnlyList<DetailsFile> Files { get; init; }
 
+    /// <summary>Older copies of files, kept in "Older versions" when a newer copy took their place. Pro only. Missing before version 0.2.</summary>
+    public IReadOnlyList<OlderVersion>? OlderVersions { get; init; }
+
+    /// <summary>Set when the backup is locked with a password (Pro): every file is then a zip locked with it.</summary>
+    public AMBackup.Core.Locking.BackupLock? Lock { get; init; }
+
+    public bool IsLocked => Lock is not null;
+
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -64,3 +72,9 @@ public sealed record DetailsFile(string Folder, string Path, long Size, string S
 
     public static string FileKey(string folder, string path) => folder + "\\" + path;
 }
+
+/// <summary>An older copy of a file, kept when a newer copy took its place in "Latest".</summary>
+/// <param name="BackedUp">When this copy was made. Its folder in "Older versions" is named after it.</param>
+/// <param name="Replaced">When a newer copy took its place.</param>
+/// <param name="Location">Where it is, relative to the PC's backup folder.</param>
+public sealed record OlderVersion(string Folder, string Path, long Size, string Sha256, DateTime LastWriteUtc, DateTimeOffset BackedUp, DateTimeOffset Replaced, string Location);

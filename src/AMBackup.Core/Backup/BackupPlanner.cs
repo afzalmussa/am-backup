@@ -63,7 +63,7 @@ public static class BackupPlanner
                 }
                 else if (before.Size != file.Size
                          || (before.LastWriteUtc - file.LastWriteUtc).Duration() > TimeSlack
-                         || !fileExists(BackupStore.LatestPath(pcFolder, scan.Folder.Name, file.RelativePath)))
+                         || !fileExists(BackupStore.LatestPath(pcFolder, scan.Folder.Name, file.RelativePath, details?.IsLocked ?? false)))
                 {
                     toCopy.Add(new FileToCopy(scan, file, CopyReason.Changed));
                 }

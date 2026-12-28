@@ -25,6 +25,15 @@
         <!-- Header: logo, name and what the app is for. -->
         <Border Grid.Row="0" Background="{StaticResource DarkBrush}" Padding="24,14">
             <DockPanel LastChildFill="False">
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Orientation="Horizontal">
+                <Border BorderBrush="{StaticResource MintBrush}" BorderThickness="1" CornerRadius="16"
+                        Padding="14,5" Margin="0,4,12,4" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding LicenceStatusText}" Foreground="{StaticResource MintBrush}" FontWeight="SemiBold" FontSize="15" />
+                </Border>
+                <Button Content="Get Pro" Style="{StaticResource PrimaryButton}" Command="{Binding GetProCommand}" Margin="0,4,10,4"
+                        Visibility="{Binding CanGetPro, Converter={StaticResource BoolToVisibility}}" />
+                <Button Content="Enter licence key" Style="{StaticResource HeaderButton}" Command="{Binding EnterLicenceKeyCommand}" Margin="0,4,0,4" />
+            </WrapPanel>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                 <Image Source="pack://application:,,,/AMBackup;component/Assets/am-icon-on-dark.png"
                        Width="52" Height="52" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"
@@ -51,6 +60,9 @@
                     SelectedIndex="{Binding SelectedTab}">
             <TabItem Header="Back up" AutomationProperties.Name="Back up">
                 <views:BackupView DataContext="{Binding Backup}" />
+            </TabItem>
+            <TabItem Header="Get files back" AutomationProperties.Name="Get files back">
+                <views:RestoreView DataContext="{Binding Restore}" />
             </TabItem>
         </TabControl>
 

@@ -1,0 +1,152 @@
+<UserControl x:Class="AMBackup.Views.RestoreView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:AMBackup.ViewModels"
+             xmlns:backup="clr-namespace:AMBackup.Core.Backup;assembly=AMBackup.Core"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:RestoreViewModel}">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="32,28" Focusable="False">
+        <StackPanel MaxWidth="860" HorizontalAlignment="Left">
+            <TextBlock Text="Get files back" Style="{StaticResource HeadingText}" />
+            <TextBlock Style="{StaticResource BodyText}" Margin="0,10,0,20"
+                       Text="Plug in the drive with your backup, then tick the files you want back. A file already on this PC is never replaced: the copy from the backup gets &quot;(restored)&quot; added to its name." />
+
+            <!-- Choosing -->
+            <StackPanel Visibility="{Binding IsChoosing, Converter={StaticResource BoolToVisibility}}">
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="1. Choose a backup" Style="{StaticResource SubheadingText}" />
+                        <ItemsControl ItemsSource="{Binding Backups}" Margin="0,14,0,0" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:BackupChoiceViewModel}">
+                                    <RadioButton Style="{StaticResource ChoiceRadio}" GroupName="RestoreBackup" IsChecked="{Binding IsSelected}"
+                                                 Margin="0,0,0,12" AutomationProperties.Name="{Binding Summary}">
+                                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                    </RadioButton>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Background="{StaticResource WarningBackgroundBrush}" BorderBrush="{StaticResource WarningBorderBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="16,12" Margin="0,0,0,12"
+                                Visibility="{Binding HasNoBackups, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Style="{StaticResource BodyText}" AutomationProperties.LiveSetting="Polite"
+                                       Text="No backups can be found. Plug in the drive with your backup, wait a few seconds, then click Look again." />
+                        </Border>
+                        <Button Content="Look again" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Command="{Binding LoadCommand}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16" Visibility="{Binding HasBackup, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="2. Tick the files you want back" Style="{StaticResource SubheadingText}" />
+                        <TextBlock Style="{StaticResource MutedText}" Margin="0,8,0,8"
+                                   Text="Choose the newest copies, or how your files were on an earlier date. Earlier dates are there once AM Backup Pro has kept older copies." />
+                        <ComboBox Style="{StaticResource AppComboBox}" HorizontalAlignment="Left" ItemsSource="{Binding Points}"
+                                  SelectedItem="{Binding SelectedPoint}" DisplayMemberPath="Name" AutomationProperties.Name="Date to get files back from" />
+                        <TextBlock Text="Find a file or folder" FontWeight="SemiBold" Margin="0,16,0,6" />
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                 AutomationProperties.Name="Find a file or folder" />
+                        <TextBlock Text="{Binding ShownText}" Style="{StaticResource MutedText}" Margin="0,8,0,8" AutomationProperties.LiveSetting="Polite" />
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Tick all these" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" Command="{Binding TickAllShownCommand}" />
+                            <Button Content="Untick all" Style="{StaticResource SecondaryButton}" Command="{Binding UntickAllCommand}" />
+                        </WrapPanel>
+                        <ItemsControl ItemsSource="{Binding Shown}" Focusable="False" VirtualizingPanel.IsVirtualizing="True">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:RestoreFileChoiceViewModel}">
+                                    <CheckBox Style="{StaticResource ChoiceCheckBox}" IsChecked="{Binding IsChecked}" Margin="0,0,0,10"
+                                              AutomationProperties.Name="{Binding Name}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource MutedText}" FontSize="15" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Visibility="{Binding HasBackup, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="3. Choose where they go" Style="{StaticResource SubheadingText}" />
+                        <RadioButton Style="{StaticResource ChoiceRadio}" GroupName="RestoreWhere" IsChecked="{Binding PutWhereTheyWere}" Margin="0,14,0,10"
+                                     AutomationProperties.Name="Back where they were">
+                            <StackPanel>
+                                <TextBlock Text="Back where they were" FontWeight="SemiBold" />
+                                <TextBlock Text="In the same folders as before, such as your Desktop or Documents." Style="{StaticResource MutedText}" FontSize="15" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource ChoiceRadio}" GroupName="RestoreWhere" Margin="0,0,0,10" AutomationProperties.Name="In a new folder on the Desktop">
+                            <StackPanel>
+                                <TextBlock Text="In a new folder on the Desktop" FontWeight="SemiBold" />
+                                <TextBlock Text="All together, so you can look through them first." Style="{StaticResource MutedText}" FontSize="15" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </RadioButton>
+                        <TextBlock Text="{Binding ChosenText}" Style="{StaticResource BodyText}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite" />
+                        <StackPanel Margin="0,14,0,0" Visibility="{Binding NeedsPassword, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding LockedNote}" Style="{StaticResource BodyText}" />
+                            <PasswordBox x:Name="RestorePassword" Style="{StaticResource AppPasswordBox}" Margin="0,8,0,0" PasswordChanged="RestorePassword_PasswordChanged"
+                                         AutomationProperties.Name="Password for this backup" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding PasswordMessage}" Style="{StaticResource BodyText}" Foreground="{StaticResource StatusAttentionBrush}" Margin="0,8,0,0"
+                                   Visibility="{Binding HasPasswordMessage, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+                        <Button Content="Get them back" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0"
+                                Command="{Binding StartCommand}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Running -->
+            <Border Style="{StaticResource Card}" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="Getting your files back" Style="{StaticResource SubheadingText}" />
+                    <TextBlock Text="{Binding ProgressText}" Style="{StaticResource BodyText}" Margin="0,10,0,10" AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar Style="{StaticResource AppProgressBar}" Value="{Binding ProgressPercent}" AutomationProperties.Name="Progress" />
+                    <Button Content="Stop" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0" Command="{Binding StopCommand}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Finished -->
+            <Border Style="{StaticResource Card}" Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding ResultHeading}" AutomationProperties.LiveSetting="Assertive">
+                        <TextBlock.Resources>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource SubheadingText}">
+                                <Setter Property="Foreground" Value="{StaticResource StatusAttentionBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ResultIsGood}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource StatusGoodBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Resources>
+                    </TextBlock>
+                    <TextBlock Text="{Binding ResultBody}" Style="{StaticResource BodyText}" Margin="0,10,0,0" />
+                    <StackPanel Margin="0,16,0,0" Visibility="{Binding HasProblems, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Not put back" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{Binding Problems}" Margin="0,6,0,0" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type backup:FileProblem}">
+                                    <StackPanel Margin="0,0,0,10">
+                                        <TextBlock Style="{StaticResource BodyText}" FontWeight="SemiBold">
+                                            <Run Text="{Binding Folder, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding Path, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Reason}" Style="{StaticResource MutedText}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <WrapPanel Margin="0,16,0,0">
+                        <Button Content="Open the folder" Style="{StaticResource PrimaryButton}" Margin="0,0,10,8" Command="{Binding OpenResultCommand}" />
+                        <Button Content="Get more files back" Style="{StaticResource SecondaryButton}" Margin="0,0,10,8" Command="{Binding StartAgainCommand}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -24,7 +24,13 @@ AM Backup is being built. There's no release to download yet.
 
 Backing up, getting files back and the reminder are free for good. The free version keeps the newest copy of each file.
 
-AM Backup Pro is a one-off payment of £29.99 for up to 3 PCs, with no subscription. Click **Enter licence key** at the top of the window to switch it on, or to remove a PC you no longer use. Checking a licence sends only the key, AM Software's account number at Polar and a random label for the PC to Polar, who sell it.
+AM Backup Pro is a one-off payment of £29.99 for up to 3 PCs, with no subscription. With Pro:
+
+- **It backs up by itself.** Once a day, or every hour, whenever a drive with this PC's backup is plugged in. It uses a task in Windows' Task Scheduler for your account only, so it never needs administrator permission, and it shows no window. If it couldn't back up, for example because the drive is full, the Back up screen says so next time you open it.
+- **It keeps older versions.** When a file changes, the old copy moves to `Older versions`, in a folder named after the date it was replaced, so you can get back an earlier version on **Get files back**.
+- **It backs up to every drive that has this PC's backup.** Keep a second drive somewhere else and it's kept up to date too.
+
+Click **Get Pro** to buy it, then click **Enter licence key** at the top of the window to switch it on, or to remove a PC you no longer use. Checking a licence sends only the key, AM Software's account number at Polar and a random label for the PC to Polar, who sell it.
 
 ## Is it safe to use?
 

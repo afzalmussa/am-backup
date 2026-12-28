@@ -1,4 +1,5 @@
 using AMBackup.Core.Backup;
+using AMBackup.Core.Automatic;
 using AMBackup.Core.Extras;
 using AMBackup.Core.Logging;
 using AMBackup.Core.Platform;
@@ -118,6 +119,42 @@ internal sealed class FakeExtras(params FolderScan[] scans) : IExtrasFinder
     public IReadOnlyList<FolderScan> Find(IReadOnlyList<SourceFolder> personal, CancellationToken cancellationToken = default) => scans;
 }
 
+internal sealed class FakeScheduler : IAutoBackupScheduler
+{
+    public bool On { get; private set; }
+
+    public bool Works { get; set; } = true;
+
+    public bool TurnOn() => On = Works;
+
+    public bool TurnOff()
+    {
+        On = false;
+        return true;
+    }
+
+    public bool IsOn() => On;
+}
+
+internal sealed class FakePro(bool isPro, bool canGetPro = true) : IProAccess
+{
+    public bool IsPro { get; private set; } = isPro;
+
+    public bool CanGetPro => !IsPro && canGetPro;
+
+    public int CheckoutsOpened { get; private set; }
+
+    public void GetPro() => CheckoutsOpened++;
+
+    public event Action? Changed;
+
+    public void Switch(bool on)
+    {
+        IsPro = on;
+        Changed?.Invoke();
+    }
+}
+
 internal static class Samples
 {
     public const long GB = 1024L * 1024 * 1024;
@@ -128,7 +165,7 @@ internal static class Samples
 
     public static BackupDrive Usb(long free = 32 * GB, string format = "exFAT", string root = @"E:\") => new(root, "SANDISK", free, 64 * GB, format, true);
 
-    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false, FakeExtras? extras = null, string? dataFolder = null)
+    public static (BackupViewModel Model, FakeDrives Drives, FakeWriter Writer, FakeDialogs Dialogs, FakeShell Shell) Backup(bool dryRun = false, FakeExtras? extras = null, string? dataFolder = null, FakeScheduler? scheduler = null, FakePro? pro = null)
     {
         var drives = new FakeDrives();
         var writer = new FakeWriter();
@@ -140,7 +177,9 @@ internal static class Samples
                 new FakeScanner(new() { ["Desktop"] = [1000, 2000], ["Documents"] = [5000], ["Pictures"] = [3 * GB] }),
                 drives,
                 writer,
-                extras),
+                extras,
+                scheduler,
+                pro),
             new BackupEnvironment("KITCHEN-PC", "jo", null, TimeProvider.System, dataFolder),
             dialogs,
             shell,

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Collections.ObjectModel;
+using AMBackup.Core.Automatic;
 using AMBackup.Core.Backup;
 using AMBackup.Core.Extras;
 using AMBackup.Core.Logging;
@@ -22,7 +23,9 @@ public sealed record BackupServices(
     IFolderScanner Scanner,
     IDriveList Drives,
     IBackupWriter Writer,
-    IExtrasFinder? Extras = null);
+    IExtrasFinder? Extras = null,
+    IAutoBackupScheduler? Scheduler = null,
+    IProAccess? Pro = null);
 
 public enum BackupScreen
 {
@@ -140,6 +143,135 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
         StatusLevel = status.Level;
         StatusHeading = status.Heading;
         StatusDetail = status.Detail;
+        var autoNote = environment.DataFolder is null ? null : AutoRunNote.Load(environment.DataFolder, log);
+        AutoNoteText = autoNote is null ? "" : AutoText.Note(autoNote, environment.Clock.GetLocalNow());
+        OnPropertyChanged(nameof(HasAutoNote));
+    }
+
+    // Pro: backing up by itself.
+
+    public bool IsPro => services.Pro?.IsPro ?? false;
+
+    public bool CanGetPro => services.Pro?.CanGetPro ?? false;
+
+    /// <summary>Shown when the person can't switch it on: Pro is off, or there's no Task Scheduler (tests).</summary>
+    public bool ShowsProOffer => !IsPro;
+
+    public bool CanUseAutomatic => IsPro && services.Scheduler is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutomaticText))]
+    private bool _automaticIsOn;
+
+    [ObservableProperty]
+    private bool _isHourly;
+
+    public string AutomaticText => AutomaticIsOn ? AutoText.OnText : AutoText.OffText;
+
+    [ObservableProperty]
+    private string _autoNoteText = "";
+
+    public bool HasAutoNote => AutoNoteText.Length > 0;
+
+    private AutoBackupSettings Settings => environment.DataFolder is null ? new() : AutoBackupSettings.Load(environment.DataFolder, log);
+
+    private void SaveSettings(AutoBackupSettings settings)
+    {
+        if (environment.DataFolder is not null && !IsDryRun)
+        {
+            settings.Save(environment.DataFolder, log);
+        }
+    }
+
+    /// <summary>Call once, so the Pro parts follow the licence.</summary>
+    public void FollowPro()
+    {
+        if (services.Pro is { } pro)
+        {
+            pro.Changed += RefreshPro;
+        }
+
+        RefreshPro();
+    }
+
+    private void RefreshPro()
+    {
+        var settings = Settings;
+        AutomaticIsOn = CanUseAutomatic && settings.Automatic;
+        IsHourly = settings.Frequency == AutoBackupFrequency.Hourly;
+        OnPropertyChanged(nameof(IsPro));
+        OnPropertyChanged(nameof(CanGetPro));
+        OnPropertyChanged(nameof(ShowsProOffer));
+        OnPropertyChanged(nameof(CanUseAutomatic));
+        TurnOnAutomaticCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanTurnOnAutomatic() => CanUseAutomatic && !AutomaticIsOn;
+
+    [RelayCommand(CanExecute = nameof(CanTurnOnAutomatic))]
+    private void TurnOnAutomatic()
+    {
+        log.Info("The person switched on backing up by itself.");
+        if (IsDryRun)
+        {
+            log.Info("Test mode: the task wasn't added.");
+            return;
+        }
+
+        if (!services.Scheduler!.TurnOn())
+        {
+            dialogs.ShowMessage(AutoText.Heading, AutoText.CouldNotTurnOn);
+            return;
+        }
+
+        SaveSettings(Settings with { Automatic = true });
+        RememberTicked();
+        AutomaticIsOn = true;
+        TurnOnAutomaticCommand.NotifyCanExecuteChanged();
+        TurnOffAutomaticCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanTurnOffAutomatic() => AutomaticIsOn;
+
+    [RelayCommand(CanExecute = nameof(CanTurnOffAutomatic))]
+    private void TurnOffAutomatic()
+    {
+        log.Info("The person switched off backing up by itself.");
+        if (services.Scheduler is { } scheduler && !IsDryRun && !scheduler.TurnOff())
+        {
+            dialogs.ShowMessage(AutoText.Heading, AutoText.CouldNotTurnOff);
+            return;
+        }
+
+        SaveSettings(Settings with { Automatic = false });
+        AutomaticIsOn = false;
+        TurnOnAutomaticCommand.NotifyCanExecuteChanged();
+        TurnOffAutomaticCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsHourlyChanged(bool value)
+    {
+        var settings = Settings;
+        var frequency = value ? AutoBackupFrequency.Hourly : AutoBackupFrequency.Daily;
+        if (settings.Frequency != frequency)
+        {
+            log.Info($"The person chose to back up by itself {(value ? "every hour" : "once a day")}.");
+            SaveSettings(settings with { Frequency = frequency });
+        }
+    }
+
+    [RelayCommand]
+    private void GetPro() => services.Pro?.GetPro();
+
+    /// <summary>Remembers which folders are unticked, so backing up by itself copies the same ones.</summary>
+    private void RememberTicked()
+    {
+        if (Folders.Count == 0 || IsLooking)
+        {
+            return;
+        }
+
+        SaveSettings(Settings with { Unticked = Folders.Where(f => !f.IsChecked).Select(f => f.Folder.Name).ToList() });
     }
 
     /// <summary>Lists the folders and drives, then looks through each folder in the background.</summary>
@@ -148,9 +280,11 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
         UpdateStatus();
         Folders.Clear();
         var personal = services.Folders.GetFolders();
+        // The same folders as last time stay unticked.
+        var remembered = Settings;
         foreach (var folder in personal)
         {
-            Folders.Add(new FolderChoiceViewModel(folder, UpdatePlan));
+            Folders.Add(new FolderChoiceViewModel(folder, UpdatePlan) { IsChecked = remembered.Wants(folder) });
         }
 
         RefreshDrives();
@@ -179,7 +313,7 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
             {
                 foreach (var extra in await Task.Run(() => extras.Find(personal)))
                 {
-                    Folders.Add(new FolderChoiceViewModel(extra.Folder, UpdatePlan) { Scan = extra });
+                    Folders.Add(new FolderChoiceViewModel(extra.Folder, UpdatePlan) { Scan = extra, IsChecked = remembered.Wants(extra.Folder) });
                 }
             }
             catch (Exception ex)
@@ -251,15 +385,8 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
     /// The ticked folders. Files in an extra that sit inside a ticked folder, such as Documents\My Games
     /// when Documents is ticked, are left out of the extra so they're only copied once.
     /// </summary>
-    private IReadOnlyList<FolderScan> ChosenScans()
-    {
-        var chosen = Folders.Where(f => f.IsChecked && f.Scan is not null).Select(f => f.Scan!).ToList();
-        var personalPaths = chosen.Where(s => !ExtrasFinder.Kinds.Contains(s.Folder.Kind)).Select(s => s.Folder.Path).ToList();
-        return chosen
-            .Select(s => ExtrasFinder.Kinds.Contains(s.Folder.Kind) && s.Folder.Kind != FolderKind.Bookmarks ? ScanOverlap.Without(s, personalPaths) : s)
-            .Where(s => s.FileCount > 0)
-            .ToList();
-    }
+    private IReadOnlyList<FolderScan> ChosenScans() =>
+        ExtrasOverlap.Trim(Folders.Where(f => f.IsChecked && f.Scan is not null).Select(f => f.Scan!).ToList());
 
     private void UpdatePlan()
     {
@@ -361,7 +488,9 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
             };
         });
 
-        var request = new BackupRequest(drive, scans, environment.PcName, environment.UserName, environment.Clock.GetLocalNow(), environment.AppPath);
+        var request = new BackupRequest(drive, scans, environment.PcName, environment.UserName, environment.Clock.GetLocalNow(), environment.AppPath,
+            KeepOlderVersions: IsPro);
+        RememberTicked();
 
         BackupResult result;
         try
@@ -388,6 +517,11 @@ public sealed partial class BackupViewModel(BackupServices services, BackupEnvir
             var fresh = services.Drives.GetDrives().FirstOrDefault(d => string.Equals(d.Root, drive.Root, StringComparison.OrdinalIgnoreCase)) ?? drive;
             var complete = result.Outcome is BackupOutcome.Done or BackupOutcome.DoneWithProblems;
             new LastBackupNote(request.When, complete, fresh.Label, fresh.Root, fresh.FreeBytes, fresh.TotalBytes).Save(data, log);
+            if (result.Outcome == BackupOutcome.Done)
+            {
+                AutoRunNote.Clear(data, log);
+            }
+
             UpdateStatus();
         }
 
